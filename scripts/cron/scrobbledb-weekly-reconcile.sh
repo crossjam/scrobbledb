@@ -7,8 +7,9 @@ LOG_FILE="$DATA_DIR/scrobbledb-cron.log"
 EASTERN_TZ="America/New_York"
 
 # Cron runs in UTC. The paired UTC hours below cover both DST offsets; this
-# guard selects exactly the 2:00 AM Eastern invocation.
-[ "$(TZ="$EASTERN_TZ" date +%H)" = "02" ] || exit 0
+# guard selects exactly the 3:00 AM Eastern invocation. 3:00 exists on the
+# spring-forward date; 2:00 does not.
+[ "$(TZ="$EASTERN_TZ" date +%H)" = "03" ] || exit 0
 [ "$(TZ="$EASTERN_TZ" date +%u)" = "7" ] || exit 0
 
 mkdir -p "$DATA_DIR"

@@ -6,8 +6,8 @@ DATA_DIR="${XDG_DATA_HOME:-/home/exedev/.local/share}/dev.pirateninja.scrobbledb
 LOG_FILE="$DATA_DIR/scrobbledb-cron.log"
 EASTERN_TZ="America/New_York"
 
-# Cron runs in UTC. These UTC hours correspond to 3:00 AM Eastern year-round.
-[ "$(TZ="$EASTERN_TZ" date +%H)" = "03" ] || exit 0
+# Cron runs in UTC. These UTC hours correspond to 4:00 AM Eastern year-round.
+[ "$(TZ="$EASTERN_TZ" date +%H)" = "04" ] || exit 0
 [ "$(TZ="$EASTERN_TZ" date +%-d)" = "1" ] || exit 0
 
 mkdir -p "$DATA_DIR"
