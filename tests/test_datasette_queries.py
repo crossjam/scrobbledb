@@ -25,7 +25,7 @@ import inspect
 import re
 import sqlite3
 from html import unescape
-from urllib.parse import unquote
+from urllib.parse import urljoin, urlsplit
 
 import pytest
 import sqlite_utils
@@ -134,35 +134,30 @@ async def run_query(ds, database, name, **params):
     return response.json()
 
 
-#: How many stored queries 1.0a39's *rendered* listing puts on one page. The
-#: JSON listing honours `limit` up to 1000; the HTML one ignores it and
-#: paginates with `_next` instead, so a catalog larger than this is only wholly
-#: visible by following the link. Asserted, not assumed -- if a later alpha
-#: renders them all, `_whole_rendered_listing` still works and this constant is
-#: what says the behaviour changed.
+#: The HTML listing uses a fixed page size independently of the JSON API.
 RENDERED_LISTING_PAGE_SIZE = 20
 
-_NEXT_LINK = re.compile(r'href="[^"]*?/-/queries\?[^"]*?_next=([^"&]+)"')
+_NEXT_LINK = re.compile(r'<a\b(?=[^>]*\srel="next")[^>]*\shref="([^"]+)"')
 
 
-async def _whole_rendered_listing(ds, database) -> str:
-    """
-    The rendered stored-query listing, every page of it, concatenated.
-
-    Following `_next` rather than raising `limit`, because the HTML listing
-    ignores `limit`. The loop is bounded by the catalog size so a paginator that
-    ever pointed at itself fails the test instead of hanging it.
-    """
+async def _whole_rendered_listing(ds, url) -> str:
+    """Follow the rendered next links without assuming a pagination parameter."""
+    listing_path = urlsplit(url).path
     pages = []
-    params = {}
+    visited = set()
     for _ in range(len(cat.CATALOG) + 1):
-        page = await ds.client.get(f"/{database}/-/queries", params=params)
+        assert url not in visited, "the stored-query listing linked back to itself"
+        visited.add(url)
+        page = await ds.client.get(url)
         assert page.status_code == 200, page.text
         pages.append(page.text)
         match = _NEXT_LINK.search(page.text)
         if not match:
             return "".join(pages)
-        params = {"_next": unquote(match.group(1))}
+        # Datasette's test client takes a path, while its next link is absolute.
+        target = urlsplit(urljoin(str(page.url), unescape(match.group(1))))
+        assert target.path == listing_path, "pagination left the stored-query listing"
+        url = target._replace(scheme="", netloc="", fragment="").geturl()
     raise AssertionError("the stored-query listing never stopped paginating")
 
 
@@ -358,32 +353,20 @@ def test_the_rewrite_keeps_a_builders_own_ctes():
 async def test_every_entry_is_discoverable_from_the_database_index(
     registered_plugin, populated_db
 ):
-    """
-    The hook registers the whole catalog and a reader can find all of it.
-
-    What "listed on the database index page" means is decided by 1.0a39, not
-    by us: the index renders the first *five* stored queries -- name, and
-    description as the link's title -- and then a "View N queries" link to the
-    database's complete listing at `/<db>/-/queries`. Discovery is therefore
-    those two pages together, and both halves are asserted: the count the index
-    advertises must be the whole catalog (an entry that failed to register is
-    caught right there), the entries it does render must carry their
-    descriptions, and the listing it points at must carry every entry with its
-    title and description.
-
-    The exact text is read from the listing's JSON; the rendered pages are
-    unescaped before being searched, since the quotes some descriptions carry
-    come back as entities.
-    """
+    """Every query is discoverable through the index and its listing link."""
     ds = await serve(populated_db)
     database = populated_db.stem
 
     index = await ds.client.get(f"/{database}")
     assert index.status_code == 200
     assert 'id="queries"' in index.text, "the index page has no queries section"
-    assert f"View {len(cat.CATALOG):,} queries" in index.text, (
-        "the index page does not advertise the whole catalog"
+    listing_path = f"/{database}/-/queries"
+    index_link = re.search(
+        rf'<a\b[^>]*\shref="({re.escape(listing_path)})"[^>]*>'
+        rf"\s*{len(cat.CATALOG):,} queries\b",
+        index.text,
     )
+    assert index_link, "the index page does not link to the full catalog with its count"
 
     response = await ds.client.get(
         f"/{database}/-/queries.json", params={"limit": 1000}
@@ -396,19 +379,18 @@ async def test_every_entry_is_discoverable_from_the_database_index(
         assert listed[entry.name]["title"] == entry.title
         assert listed[entry.name]["description"] == entry.description
 
-    # The entries the index page itself renders carry their description as the
-    # link title, which is how 1.0a39's index shows one.
+    # Even the subset featured on the index should carry descriptions.
     rendered_index = unescape(index.text)
-    shown = [name for name in listed if f"/{database}/{name}" in rendered_index]
+    shown = [name for name in listed if f'href="/{database}/{name}"' in rendered_index]
     assert shown, "the index page rendered none of the catalog"
     for name in shown:
         assert listed[name]["description"] in rendered_index, (
             f"{name} is shown on the index page without its description"
         )
 
-    rendered_listing = unescape(await _whole_rendered_listing(ds, database))
+    rendered_listing = unescape(await _whole_rendered_listing(ds, index_link.group(1)))
     for entry in cat.CATALOG:
-        assert f"/{database}/{entry.name}" in rendered_listing, (
+        assert f'href="/{database}/{entry.name}"' in rendered_listing, (
             f"{entry.name} is not linked from the rendered listing"
         )
         assert entry.description in rendered_listing, (
@@ -504,7 +486,7 @@ async def test_the_rendered_listing_paginates_rather_than_showing_everything(
 
     The catalog outgrew one rendered page. `limit` raises the cap on the JSON
     listing but is ignored entirely by the HTML one, which is why following
-    `_next` is the only way to see all of it -- so `limit` is passed here in
+    the next link is needed to see all of it -- so `limit` is passed here in
     three forms and asserted to change nothing. If a later Datasette renders
     them all, this is what says so, rather than the discovery test failing for a
     reason that looks like ours.
@@ -517,10 +499,11 @@ async def test_the_rendered_listing_paginates_rather_than_showing_everything(
 
     for params in ({}, {"limit": len(cat.CATALOG)}, {"limit": 1000}):
         page = await ds.client.get(f"/{database}/-/queries", params=params)
+        assert page.status_code == 200, page.text
         linked = {
             entry.name
             for entry in cat.CATALOG
-            if f"/{database}/{entry.name}" in page.text
+            if f'href="/{database}/{entry.name}"' in page.text
         }
         assert len(linked) == RENDERED_LISTING_PAGE_SIZE, (
             f"the rendered listing showed {len(linked)} entries for {params}"

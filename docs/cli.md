@@ -9,6 +9,7 @@ This guide orients you to the `scrobbledb` command-line interface and links to d
   ```
 - Data is stored under the XDG data directory using the app name `dev.pirateninja.scrobbledb` (for example `~/.local/share/dev.pirateninja.scrobbledb`). The default database is `scrobbledb.db` and default credentials file is `auth.json` in that directory.
 - The CLI supports a global `--log-config` option for custom Loguru settings and `-V/--version` for version output.
+- Use only trusted logging configuration files, both with `--log-config` and at the default user-data location. Loguru configuration can import and call Python code when loaded.
 
 ## Command index
 
