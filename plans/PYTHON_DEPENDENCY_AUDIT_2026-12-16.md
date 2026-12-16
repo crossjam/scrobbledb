@@ -54,6 +54,10 @@ uv build --no-sources
 
 ## Rollout blocker: stored-query listings
 
+With all five proposed versions installed in a temporary clone, the focused
+serve, MCP, and CLI documentation suite passed (85 tests each on Python 3.13
+and 3.14).
+
 A Python 3.13 trial with Datasette `1.0a49` passed the project's pip-audit
 check, and OSV reported only the false positive above. Two tests in
 `tests/test_datasette_queries.py` still expect HTML from `1.0a39`:
