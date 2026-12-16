@@ -308,6 +308,9 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
                 lastfm.save_play(db, row["play"])
 
         with db.conn:
+            # sqlite-utils commits standalone writes; start the transaction
+            # explicitly so a failed rebuild cannot leave the index empty.
+            db.conn.execute("BEGIN")
             lastfm.setup_fts5(db)
             lastfm.rebuild_fts5(db)
         console.print(

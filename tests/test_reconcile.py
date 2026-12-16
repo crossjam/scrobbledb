@@ -204,6 +204,28 @@ def test_fractional_bounds_only_prune_inside_the_window(
     } == {prefix + suffix for suffix in (*outside, inside[1])}
 
 
+def test_failed_fts_rebuild_preserves_previous_index(populated_db, tmp_path, monkeypatch):
+    local = database_events(populated_db)
+    mock_lastfm(monkeypatch, [source_event(row) for row in local[:-1]])
+
+    def indexed_tracks():
+        with sqlite3.connect(populated_db) as conn:
+            return conn.execute("SELECT track_id FROM tracks_fts ORDER BY track_id").fetchall()
+
+    original_index = indexed_tracks()
+    assert original_index
+
+    def fail_after_clearing_index(db):
+        db.execute("DELETE FROM tracks_fts")
+        raise sqlite3.OperationalError("rebuild interrupted")
+
+    monkeypatch.setattr(reconcile_module.lastfm, "rebuild_fts5", fail_after_clearing_index)
+    result = invoke_reconcile(CliRunner(), populated_db, auth_file(tmp_path))
+
+    assert isinstance(result.exception, sqlite3.OperationalError)
+    assert indexed_tracks() == original_index
+
+
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a POSIX host timezone")
 def test_naive_parsed_bound_uses_host_timezone(monkeypatch):
     wall_time = dt.datetime(2026, 11, 15, 3)
