@@ -25,6 +25,7 @@ This guide orients you to the `scrobbledb` command-line interface and links to d
 | `index` | Create or rebuild the FTS5 search index | [Index](commands/index.md) |
 | `ingest` | Fetch recent plays from Last.fm/Libre.fm | [Ingest](commands/ingest.md) |
 | `plays` | View play history with filtering | [Plays](commands/plays.md) |
+| `reconcile` | Reconcile a play-history window against Last.fm | [Reconcile](commands/reconcile.md) |
 | `search` | Full-text search across the library | [Search](commands/search.md) |
 | `serve` | Browse and query scrobbles in a web browser, with an MCP endpoint | [Serve](commands/serve.md) |
 | `sql` | sqlite-utils passthrough commands | [SQL](commands/sql.md) |

@@ -25,6 +25,7 @@ from rich.table import Table
 from . import lastfm
 from . import sql as sql_commands
 from . import export as export_command
+from . import reconcile as reconcile_command
 from . import serve as serve_command
 from .analytics_indexes import (
     INDEX_TARGETS,
@@ -152,6 +153,9 @@ cli.add_command(sql_commands.sql)
 
 # Register export command
 cli.add_command(export_command.export)
+
+# Register the Last.fm reconciliation command.
+cli.add_command(reconcile_command.reconcile)
 
 # Register serve command
 cli.add_command(serve_command.serve)
