@@ -2,8 +2,9 @@
 
 Audited `uv.lock` at `db06417` using the project's `uv run --locked poe audit`
 (pip-audit 2.10.0, all extras and groups) and `uv audit --locked` (OSV), then
-checked upstream advisories and release notes. This is an upgrade proposal;
-the project manifest and lockfile are unchanged.
+checked upstream advisories and release notes. The implementation applies the
+five upgrades below to the manifest and lockfile. Datasette also requires
+`sqlite-utils>=4.4`, so the lock moves it from `4.2.1` to `4.4`.
 
 ## Recommended upgrades
 
@@ -25,8 +26,12 @@ the project manifest and lockfile are unchanged.
   lacks an ecosystem fixed-version boundary. The actual Datasette findings
   above came from the maintainer, not the scanner output.
 - pip-audit skips the Git-sourced `loguru-config` fork at
-  `d9114e5a9ff0b4869a2041d0451d351203602137`. Audit the fork separately; a
-  registry advisory for an unrelated project with the same name is not evidence.
+  `d9114e5a9ff0b4869a2041d0451d351203602137`. A static review of the pinned
+  source and cached `0.1.0` tag found no path from Last.fm or Datasette input
+  into the parser. The parser intentionally supports importing and calling
+  Python and reading other files; use only trusted logging configuration.
+  This was not a review of the upstream head, and registry advisories for an
+  unrelated package with the same name do not apply to the fork.
 - The lockfile scans do not audit separate isolated build environments or
   Python/SQLite binaries supplied by the host.
 - A base CLI-only scan (`uv audit --locked --no-dev --no-extra dev
@@ -52,7 +57,7 @@ uv audit --locked
 uv build --no-sources
 ```
 
-## Rollout blocker: stored-query listings
+## Stored-query listings
 
 With all five proposed versions, pip-audit passed, OSV reported only the
 false positive above, and `uv build --no-sources` built the wheel and sdist.
@@ -69,7 +74,7 @@ Git metadata and passed in the clone. The other two tests in
 - `test_the_rendered_listing_paginates_rather_than_showing_everything` expects
   the old `_next` link markup.
 
-Verify users can still discover every permitted query and navigate the
-listing, then adapt those assertions to the new markup. Re-run the full
-suite on Python 3.13 and 3.14 before shipping the Datasette upgrade. The
-four transitive upgrades can be landed separately if that work takes longer.
+The updated tests follow Datasette's rendered catalog link and `rel="next"`
+links, ensuring readers can still find every catalog entry with its
+description. They also check that the first HTML page remains paginated
+regardless of the JSON API's `limit` parameter.
