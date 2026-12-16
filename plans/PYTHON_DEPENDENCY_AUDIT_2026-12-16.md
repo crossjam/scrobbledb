@@ -54,12 +54,14 @@ uv build --no-sources
 
 ## Rollout blocker: stored-query listings
 
-With all five proposed versions installed in a temporary clone, the focused
-serve, MCP, and CLI documentation suite passed (85 tests each on Python 3.13
-and 3.14).
+With all five proposed versions, pip-audit passed, OSV reported only the
+false positive above, and `uv build --no-sources` built the wheel and sdist.
+The focused serve, MCP, and CLI documentation suite passed in a temporary Git
+clone (85 tests each on Python 3.13 and 3.14).
 
-A Python 3.13 trial with Datasette `1.0a49` passed the project's pip-audit
-check, and OSV reported only the false positive above. Two tests in
+The full suite in an archive checkout had 1,263 passes, 2 skips, and 3 failures
+on each Python version. One failure was the documentation test, which requires
+Git metadata and passed in the clone. The other two tests in
 `tests/test_datasette_queries.py` still expect HTML from `1.0a39`:
 
 - `test_every_entry_is_discoverable_from_the_database_index` expects the old
