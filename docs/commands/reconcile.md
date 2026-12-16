@@ -2,6 +2,8 @@
 
 Compare a bounded play-history window with an uncached Last.fm snapshot. By default, missing plays are added and local-only or duplicate play rows are removed. Use `--add-only` for a non-destructive catch-up scan.
 
+The start is inclusive and the end is exclusive, including when bounds have fractional seconds. Bounds without an explicit offset use the machine's local time.
+
 ## Usage
 
 <!-- [[[cog

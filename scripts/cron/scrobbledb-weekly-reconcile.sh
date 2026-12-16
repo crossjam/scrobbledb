@@ -13,14 +13,16 @@ EASTERN_TZ="America/New_York"
 [ "$(TZ="$EASTERN_TZ" date +%u)" = "7" ] || exit 0
 
 mkdir -p "$DATA_DIR"
-SINCE=$(TZ="$EASTERN_TZ" date -d '14 days ago' '+%Y-%m-%dT00:00:00%:z')
+START_DATE=$(TZ="$EASTERN_TZ" date -d '14 days ago' '+%Y-%m-%d')
+# Resolve midnight before formatting its offset: DST may change later that day.
+SINCE=$(TZ="$EASTERN_TZ" date -d "$START_DATE 00:00:00" '+%Y-%m-%dT%H:%M:%S%:z')
 UNTIL=$(TZ="$EASTERN_TZ" date '+%Y-%m-%dT%H:%M:%S%:z')
 
 {
     printf '\n===== scrobbledb weekly reconcile: %s (%s) =====\n' \
         "$(date --iso-8601=seconds)" "$EASTERN_TZ"
     printf 'Add-only backfill window: %s to %s (end exclusive)\n' "$SINCE" "$UNTIL"
-    exec /usr/local/bin/uv run --directory "$PROJECT_DIR" scrobbledb \
+    exec "${UV_BIN:-/usr/local/bin/uv}" run --directory "$PROJECT_DIR" scrobbledb \
         --log-config "$DATA_DIR/loguru_config.toml" \
         reconcile \
         --database "$DATA_DIR/scrobbledb.db" \

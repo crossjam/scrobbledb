@@ -2,9 +2,15 @@
 
 import datetime as dt
 import json
+import os
+import shutil
 import sqlite3
+import subprocess
+import time
+from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
 from click.testing import CliRunner
 
 from scrobbledb import reconcile as reconcile_module
@@ -95,7 +101,7 @@ def mock_lastfm(monkeypatch, rows, expected_count=None):
     return count, recent
 
 
-def invoke_reconcile(runner, database, auth, *extra):
+def invoke_reconcile(runner, database, auth, *extra, since=SINCE, until=UNTIL):
     return runner.invoke(
         cli,
         [
@@ -105,18 +111,18 @@ def invoke_reconcile(runner, database, auth, *extra):
             "--auth",
             str(auth),
             "--since-date",
-            SINCE,
+            since,
             "--until-date",
-            UNTIL,
+            until,
             *extra,
         ],
     )
 
 
 def test_reconcile_adds_missing_and_prunes_local_only_plays(
-    populated_db, tmp_path, monkeypatch
+    unindexed_db, tmp_path, monkeypatch
 ):
-    local = database_events(populated_db)
+    local = database_events(unindexed_db)
     assert len(local) == 10
     stale = local[-1]
     remote = [source_event(row) for row in local[:-1]]
@@ -145,17 +151,109 @@ def test_reconcile_adds_missing_and_prunes_local_only_plays(
     auth = auth_file(tmp_path)
     count, recent = mock_lastfm(monkeypatch, remote)
 
-    result = invoke_reconcile(CliRunner(), populated_db, auth)
+    result = invoke_reconcile(CliRunner(), unindexed_db, auth)
 
     assert result.exit_code == 0, result.output
     assert "missing to add: 2" in result.output
     assert "local-only/duplicate rows to remove: 1" in result.output
     assert count.call_args.kwargs["cacheable"] is False
     assert recent.call_args.kwargs["cacheable"] is False
-    rows_after = database_events(populated_db)
+    rows_after = database_events(unindexed_db)
     assert len(rows_after) == 11
     assert all(row[0:2] != stale[0:2] for row in rows_after)
     assert {row[7] for row in rows_after} >= {"New Track", "Another Track"}
+    # Reopen the database to check the newly created index was committed.
+    with sqlite3.connect(unindexed_db) as conn:
+        indexed = conn.execute(
+            "SELECT track_id FROM tracks_fts WHERE tracks_fts MATCH '\"New Track\"'"
+        ).fetchall()
+    assert indexed == [("track-new",)]
+
+
+def test_fractional_bounds_only_prune_inside_the_window(
+    populated_db, tmp_path, monkeypatch
+):
+    prefix = "2024-04-01T00:00:"
+    # Include both whole and fractional timestamps immediately around the edges.
+    outside = ("00+00:00", "00.499999+00:00", "02.500000+00:00", "02.500001+00:00")
+    inside = ("00.500000+00:00", "02+00:00", "02.499999+00:00")
+    with sqlite3.connect(populated_db) as conn:
+        conn.executemany(
+            "INSERT INTO plays (timestamp, track_id) VALUES (?, 't1')",
+            [(prefix + suffix,) for suffix in outside + inside],
+        )
+    remote = next(
+        row for row in database_events(populated_db) if row[0] == prefix + inside[1]
+    )
+    count, recent = mock_lastfm(monkeypatch, [source_event(remote)])
+
+    result = invoke_reconcile(
+        CliRunner(), populated_db, auth_file(tmp_path),
+        since=prefix + "00.500000+00:00",
+        until=prefix + "02.500000+00:00",
+    )
+
+    assert result.exit_code == 0, result.output
+    for api_call in (count, recent):
+        assert api_call.call_args.args[1:] == (
+            dt.datetime(2024, 4, 1, 0, 0, 1, tzinfo=dt.UTC),
+            dt.datetime(2024, 4, 1, 0, 0, 2, tzinfo=dt.UTC),
+        )
+    assert {
+        row[0] for row in database_events(populated_db) if row[0].startswith(prefix)
+    } == {prefix + suffix for suffix in (*outside, inside[1])}
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a POSIX host timezone")
+def test_naive_parsed_bound_uses_host_timezone(monkeypatch):
+    wall_time = dt.datetime(2026, 11, 15, 3)
+    monkeypatch.setattr(reconcile_module, "parse_relative_time", Mock(return_value=wall_time))
+    try:
+        with monkeypatch.context() as local:
+            local.setenv("TZ", "America/New_York")
+            time.tzset()
+            assert reconcile_module._parse_bound("end", "1 hour ago") == dt.datetime(
+                2026, 11, 15, 8, tzinfo=dt.UTC
+            )
+            assert reconcile_module._event_timestamp(wall_time) == int(
+                wall_time.replace(tzinfo=dt.UTC).timestamp()
+            )
+    finally:
+        time.tzset()
+
+
+def test_weekly_cron_uses_target_midnights_own_offset(tmp_path, monkeypatch):
+    date = shutil.which("date")
+    if not date or subprocess.run([date, "--version"], capture_output=True).returncode:
+        pytest.skip("weekly wrapper requires GNU date")
+    fake_date = tmp_path / "date"
+    fake_date.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in\n'
+        '  -d) if [ "$2" = "14 days ago" ]; then\n'
+        '        shift 2; set -- -d "$FROZEN_NOW 14 days ago" "$@"\n'
+        '      fi ;;\n'
+        '  *) set -- -d "$FROZEN_NOW" "$@" ;;\n'
+        'esac\n'
+        'exec "$REAL_DATE" "$@"\n'
+    )
+    fake_uv = tmp_path / "uv"
+    fake_uv.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    for executable in (fake_date, fake_uv):
+        executable.chmod(0o755)
+    monkeypatch.setenv("FROZEN_NOW", "2026-11-15 03:00:00")
+    monkeypatch.setenv("REAL_DATE", date)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("UV_BIN", str(fake_uv))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    script = Path(__file__).resolve().parents[1] / "scripts/cron/scrobbledb-weekly-reconcile.sh"
+
+    subprocess.run(["sh", str(script)], check=True)
+
+    data_dir = tmp_path / "dev.pirateninja.scrobbledb"
+    args = (data_dir / "scrobbledb-cron.log").read_text().splitlines()
+    assert args[args.index("--since-date") + 1] == "2026-11-01T00:00:00-04:00"
+    assert args[args.index("--until-date") + 1] == "2026-11-15T03:00:00-05:00"
 
 
 def test_add_only_and_dry_run_preserve_local_only_plays(

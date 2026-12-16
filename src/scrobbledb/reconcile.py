@@ -20,8 +20,8 @@ console = Console()
 UTC = dt.timezone.utc
 
 
-def _as_utc(value: dt.datetime) -> dt.datetime:
-    """Interpret naive bounds as UTC and normalize aware bounds to UTC."""
+def _stored_utc(value: dt.datetime) -> dt.datetime:
+    """Normalize an event timestamp, interpreting naive stored values as UTC."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
@@ -30,7 +30,7 @@ def _as_utc(value: dt.datetime) -> dt.datetime:
 def _event_timestamp(value: dt.datetime | str) -> int:
     if isinstance(value, str):
         value = dt.datetime.fromisoformat(value)
-    return int(_as_utc(value).timestamp())
+    return int(_stored_utc(value).timestamp())
 
 
 def _normalized_name(value: str) -> str:
@@ -127,7 +127,8 @@ def _parse_bound(label: str, value: str) -> dt.datetime:
     parsed = parse_relative_time(value)
     if parsed is None:
         raise click.ClickException(f"Cannot interpret {label} date/time: {value!r}")
-    return _as_utc(parsed)
+    # Naive date expressions from the parser use the host's local clock.
+    return parsed.astimezone(UTC)
 
 
 @click.command()
@@ -240,10 +241,13 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
                 f"{len(remote_rows)}; no database changes were made."
             )
 
-        since_text = since.isoformat(timespec="seconds")
-        until_text = until.isoformat(timespec="seconds")
+        # Use whole-second UTC prefixes for the indexed candidate lookup.
+        # Comparing offset-suffixed ISO strings directly would sort "+" before
+        # "." and exclude some fractional timestamps at the window edges.
+        since_prefix = since.replace(tzinfo=None).isoformat(timespec="seconds")
+        until_prefix = api_until.replace(tzinfo=None) + dt.timedelta(seconds=1)
         try:
-            local_rows = db.conn.execute(
+            candidates = db.conn.execute(
                 """
                 SELECT p.timestamp, p.track_id, ar.name, t.title, al.title
                 FROM plays AS p
@@ -252,14 +256,16 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
                 JOIN artists AS ar ON ar.id = al.artist_id
                 WHERE p.timestamp >= ? AND p.timestamp < ?
                 """,
-                (since_text, until_text),
-            ).fetchall()
+                (since_prefix, until_prefix.isoformat(timespec="seconds")),
+            )
+            local_rows = [
+                tuple(row)
+                for row in candidates
+                if since <= _stored_utc(dt.datetime.fromisoformat(row[0])) < until
+            ]
         except Exception as error:
             raise click.ClickException(f"Could not read the selected play window: {error}") from error
 
-        # Tuple rows are converted to mutable tuple identities; all IDs remain
-        # the stored database keys used by the foreign-key relationships.
-        local_rows = [tuple(row) for row in local_rows]
         additions, removals, unchanged, preserved = _plan_reconciliation(
             remote_rows, local_rows, prune=not add_only
         )
@@ -272,7 +278,7 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
 
         console.print(
             f"Last.fm snapshot: {expected_count} plays "
-            f"({since_text} UTC to {until_text} UTC, end exclusive)"
+            f"({since.isoformat()} to {until.isoformat()}, end exclusive)"
         )
         console.print(
             f"Unchanged: {unchanged}; missing to add: {len(additions)}; "
@@ -301,8 +307,9 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
                 lastfm.save_track(db, row["track"])
                 lastfm.save_play(db, row["play"])
 
-        lastfm.setup_fts5(db)
-        lastfm.rebuild_fts5(db)
+        with db.conn:
+            lastfm.setup_fts5(db)
+            lastfm.rebuild_fts5(db)
         console.print(
             f"[green]Reconciliation complete: added {len(additions)}, "
             f"removed {len(removals)}.[/green]"
