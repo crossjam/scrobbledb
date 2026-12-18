@@ -438,15 +438,15 @@ wheels = [
 
 [[package]]
 name = "datasette-mcp"
-version = "0.2"
+version = "0.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "datasette" },
     { name = "mcp" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ce/6f/a32a7473a9ef5b2c7dd964911b496b069bfdee229df8c0345f8d1366850f/datasette_mcp-0.2.tar.gz", hash = "sha256:caf0a4054289766066fdf5d1f667bd00bb178d63c0d87cacf409c69e71a1f325", size = 12634, upload-time = "2026-09-01T15:31:12.865Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/0f/448b16bdadbf0c83b984c5b80e355d078f97294c527c21deffe6c08e0e24/datasette_mcp-0.4.tar.gz", hash = "sha256:0fd1e5d4ab8ec272a5fc91498617f8e9fba583367490ec6bb297179e04a4bfa3", size = 20590, upload-time = "2026-11-27T00:27:09.904Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/70/26/92b88af931b00b7ca5c0faaa590d60cfd307890cfbc5f7ab5cebd799eb69/datasette_mcp-0.2-py3-none-any.whl", hash = "sha256:9184d83bd8b82bdc0d276a3b95363a4d5b849680ce945586012132fc09e57ed0", size = 9948, upload-time = "2026-09-01T15:31:11.831Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/f7/e4988fc8996a713699285ecc38c6456150ab8d11651900a46a4506b25e11/datasette_mcp-0.4-py3-none-any.whl", hash = "sha256:43cd3706ad9d29ae38941e138f5ab0debe3c8928c4f829d71cbf385e5a26f70d", size = 13525, upload-time = "2026-11-27T00:27:08.914Z" },
 ]
 
 [[package]]
@@ -1688,7 +1688,7 @@ requires-dist = [
     { name = "click-default-group", specifier = ">=1.2.4" },
     { name = "cogapp", marker = "extra == 'dev'", specifier = ">=3.4.1" },
     { name = "datasette", marker = "extra == 'serve'", specifier = ">=1.0a49" },
-    { name = "datasette-mcp", marker = "extra == 'serve'", specifier = ">=0.2" },
+    { name = "datasette-mcp", marker = "extra == 'serve'", specifier = ">=0.4" },
     { name = "dateparser", specifier = ">=1.1.0" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "loguru-config", git = "https://github.com/crossjam/loguru-config" },
@@ -1713,7 +1713,7 @@ provides-extras = ["dev", "serve"]
 dev = [
     { name = "cogapp", specifier = ">=3.4.1" },
     { name = "datasette", specifier = ">=1.0a49" },
-    { name = "datasette-mcp", specifier = ">=0.2" },
+    { name = "datasette-mcp", specifier = ">=0.4" },
     { name = "pip-audit", specifier = ">=2.0.0" },
     { name = "poethepoet", specifier = ">=0.24.0" },
     { name = "pytest", specifier = ">=7.0.1" },
