@@ -12,6 +12,7 @@ import click
 from rich.console import Console
 
 from . import lastfm
+from . import sync_history
 from .command_utils import check_database, database_option
 from .config_utils import get_default_auth_path, get_default_db_path
 from .domain_queries import parse_relative_time
@@ -179,6 +180,7 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
     until = _parse_bound("end", until_date)
     if since >= until:
         raise click.ClickException("--since-date must be earlier than --until-date.")
+    sync_started_at = sync_history.utc_now()
 
     # The API accepts inclusive integer-second bounds; the CLI window is
     # explicitly half-open [since, until).
@@ -292,6 +294,22 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
             return
 
         if not additions and not removals:
+            sync_history.record_sync_run(
+                db,
+                source=auth_data.get("lastfm_network", "lastfm"),
+                operation="reconcile",
+                started_at=sync_started_at,
+                completed_at=sync_history.utc_now(),
+                since=since,
+                until=until,
+                until_exclusive=True,
+                expected_count=expected_count,
+                fetched_count=expected_count,
+                added_count=0,
+                removed_count=0,
+                unchanged_count=unchanged,
+                preserved_count=preserved,
+            )
             console.print("[green]Already reconciled.[/green]")
             return
 
@@ -313,6 +331,22 @@ def reconcile(ctx, database, auth, since_date, until_date, add_only, allow_empty
             db.conn.execute("BEGIN")
             lastfm.setup_fts5(db)
             lastfm.rebuild_fts5(db)
+        sync_history.record_sync_run(
+            db,
+            source=auth_data.get("lastfm_network", "lastfm"),
+            operation="reconcile",
+            started_at=sync_started_at,
+            completed_at=sync_history.utc_now(),
+            since=since,
+            until=until,
+            until_exclusive=True,
+            expected_count=expected_count,
+            fetched_count=expected_count,
+            added_count=len(additions),
+            removed_count=len(removals),
+            unchanged_count=unchanged,
+            preserved_count=preserved,
+        )
         console.print(
             f"[green]Reconciliation complete: added {len(additions)}, "
             f"removed {len(removals)}.[/green]"

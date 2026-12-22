@@ -133,6 +133,31 @@ class SearchResults(TypedDict):
     tracks: Page
 
 
+class SyncRun(TypedDict):
+    id: int
+    source: str
+    operation: str
+    started_at: str
+    completed_at: str
+    since: Optional[str]
+    until: Optional[str]
+    until_exclusive: bool
+    expected_count: int
+    fetched_count: int
+    added_count: int
+    removed_count: int
+    unchanged_count: int
+    preserved_count: int
+    complete: bool
+    changed: bool
+
+
+class LatestSync(TypedDict):
+    found: bool
+    latest: Optional[SyncRun]
+    message: Optional[str]
+
+
 # --------------------------------------------------------------------------
 # Authorization and database resolution
 # --------------------------------------------------------------------------
@@ -335,6 +360,75 @@ def register_mcp_tools(datasette, mcp):
         db = await _authorized_database(datasette, ctx, database)
         row = await _one(db, _call(dq.build_overview_stats_sql))
         return cast(Overview, dq.shape_overview_stats(row))
+
+    @tool
+    async def latest_sync(ctx: Context, database: DatabaseName = "") -> LatestSync:
+        """Return the most recent successful Last.fm ingest or reconciliation.
+
+        Includes UTC start/completion times, expected/fetched counts and
+        play-row change counts.
+        `changed` means plays were added or removed; metadata-only refreshes
+        are not counted as play changes.
+        """
+        db = await _authorized_database(datasette, ctx, database)
+        exists = await _one(
+            db,
+            (
+                "SELECT 1 FROM sqlite_schema "
+                "WHERE type = 'table' AND name = ?",
+                ["sync_runs"],
+            ),
+        )
+        if exists is None:
+            return {
+                "found": False,
+                "latest": None,
+                "message": "No sync history has been recorded yet.",
+            }
+
+        row = await _one(
+            db,
+            (
+                """
+                SELECT id, source, operation, started_at, completed_at,
+                       since, until, until_exclusive, expected_count,
+                       fetched_count, added_count, removed_count,
+                       unchanged_count, preserved_count, complete, changed
+                FROM sync_runs
+                ORDER BY completed_at DESC, id DESC
+                LIMIT 1
+                """,
+                [],
+            ),
+        )
+        if row is None:
+            return {
+                "found": False,
+                "latest": None,
+                "message": "No sync history has been recorded yet.",
+            }
+        return {
+            "found": True,
+            "latest": {
+                "id": row["id"],
+                "source": row["source"],
+                "operation": row["operation"],
+                "started_at": row["started_at"],
+                "completed_at": row["completed_at"],
+                "since": row["since"],
+                "until": row["until"],
+                "until_exclusive": bool(row["until_exclusive"]),
+                "expected_count": row["expected_count"],
+                "fetched_count": row["fetched_count"],
+                "added_count": row["added_count"],
+                "removed_count": row["removed_count"],
+                "unchanged_count": row["unchanged_count"],
+                "preserved_count": row["preserved_count"],
+                "complete": bool(row["complete"]),
+                "changed": bool(row["changed"]),
+            },
+            "message": None,
+        }
 
     @tool
     async def top_artists(

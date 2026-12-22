@@ -28,6 +28,7 @@ from datasette.database import QueryInterrupted  # noqa: E402
 from scrobbledb.datasette_plugin import config as cfg  # noqa: E402
 from scrobbledb.datasette_plugin import queries as cat  # noqa: E402
 from scrobbledb.datasette_plugin import readonly  # noqa: E402
+from scrobbledb import sync_history  # noqa: E402
 
 from tests import test_datasette_queries as catalog_tests  # noqa: E402
 
@@ -304,7 +305,30 @@ def test_the_config_names_every_shadow_table_the_schema_has(populated_db):
     config_tables = cfg.load_config(DATABASE)["databases"][DATABASE]["tables"]
     hidden = {name for name, entry in config_tables.items() if entry.get("hidden")}
 
-    assert hidden == actual == SHADOW_TABLES
+    assert actual == SHADOW_TABLES
+    assert hidden == SHADOW_TABLES | {sync_history.SYNC_RUNS_TABLE}
+
+
+@pytest.mark.asyncio
+async def test_sync_history_is_hidden_from_the_browse_index(
+    registered_plugin, populated_db
+):
+    db = sqlite_utils.Database(populated_db)
+    sync_history.ensure_sync_runs_table(db)
+    db.close()
+
+    ds = await serve_configured(populated_db)
+    try:
+        response = await ds.client.get(f"/{DATABASE}.json")
+        assert response.status_code == 200, response.text
+        tables = {table["name"]: table for table in response.json()["tables"]}
+    finally:
+        ds.close()
+
+    assert tables["sync_runs"]["hidden"] is True
+    assert "sync_runs" not in {
+        name for name, table in tables.items() if not table["hidden"]
+    }
 
 
 # --------------------------------------------------------------------------

@@ -59,3 +59,7 @@ Options:
 The command verifies that the number of fetched rows agrees with Last.fm's
 count response before changing the database. An empty Last.fm result will not
 prune a non-empty local window unless `--allow-empty` is explicitly supplied.
+Each successful reconciliation appends a `sync_runs` record. The record
+includes expected and fetched counts plus added, removed, unchanged and (for
+add-only runs) preserved play counts; `changed` is true when any play rows
+were added or removed.

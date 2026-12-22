@@ -167,7 +167,15 @@ def test_reconcile_adds_missing_and_prunes_local_only_plays(
         indexed = conn.execute(
             "SELECT track_id FROM tracks_fts WHERE tracks_fts MATCH '\"New Track\"'"
         ).fetchall()
+        sync_run = conn.execute(
+            """
+            SELECT operation, expected_count, fetched_count, added_count,
+                   removed_count, unchanged_count, changed, complete
+            FROM sync_runs ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
     assert indexed == [("track-new",)]
+    assert sync_run == ("reconcile", 11, 11, 2, 1, 9, 1, 1)
 
 
 def test_fractional_bounds_only_prune_inside_the_window(
@@ -224,6 +232,10 @@ def test_failed_fts_rebuild_preserves_previous_index(populated_db, tmp_path, mon
 
     assert isinstance(result.exception, sqlite3.OperationalError)
     assert indexed_tracks() == original_index
+    with sqlite3.connect(populated_db) as conn:
+        assert conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_runs'"
+        ).fetchone() is None
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="requires a POSIX host timezone")
@@ -291,11 +303,24 @@ def test_add_only_and_dry_run_preserve_local_only_plays(
     assert dry_run.exit_code == 0, dry_run.output
     assert "Dry run: no database changes made." in dry_run.output
     assert len(database_events(populated_db)) == 10
+    with sqlite3.connect(populated_db) as conn:
+        assert conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_runs'"
+        ).fetchone() is None
 
     add_only = invoke_reconcile(runner, populated_db, auth, "--add-only")
     assert add_only.exit_code == 0, add_only.output
     assert "Local-only rows preserved by --add-only: 1" in add_only.output
     assert len(database_events(populated_db)) == 10
+    with sqlite3.connect(populated_db) as conn:
+        run = conn.execute(
+            """
+            SELECT operation, fetched_count, expected_count, added_count,
+                   removed_count, unchanged_count, preserved_count, changed
+            FROM sync_runs ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+    assert run == ("reconcile", 9, 9, 0, 0, 9, 1, 0)
 
 
 def test_reconcile_matches_same_play_when_synthesized_track_id_changed():
