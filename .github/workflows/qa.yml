@@ -19,9 +19,11 @@ jobs:
   qa:
     name: QA Checks (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       matrix:
-        python-version: ["3.13", "3.14"]
+        python-version: ["3.13", "3.14", "3.15"]
       fail-fast: false
     
     steps:
