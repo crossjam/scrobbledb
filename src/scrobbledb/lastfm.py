@@ -376,13 +376,18 @@ def insert_plays_if_new(
         )
         return len(set(values))
 
-    cursor = db.conn.executemany(
-        """
-        INSERT OR IGNORE INTO plays (timestamp, track_id)
-        VALUES (?, ?)
-        """,
-        values,
-    )
+    # Commit this batch independently of later work (e.g. writing a sync-run
+    # record). An incomplete fetch is intentionally not recorded, so leaving
+    # this raw executemany transaction open would roll its inserts back when
+    # the database connection closes.
+    with db.atomic():
+        cursor = db.conn.executemany(
+            """
+            INSERT OR IGNORE INTO plays (timestamp, track_id)
+            VALUES (?, ?)
+            """,
+            values,
+        )
     return max(cursor.rowcount, 0)
 
 

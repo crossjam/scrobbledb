@@ -215,8 +215,19 @@ def test_first_ingest_creates_the_sync_table(tmp_path, monkeypatch, ingest_flags
 
 
 def test_incomplete_ingest_is_not_recorded(populated_db, tmp_path, monkeypatch):
-    remote = [source_from_first_local_play(populated_db)]
-    patch_lastfm(monkeypatch, remote, expected_count=2)
+    remote = [
+        source_from_first_local_play(populated_db),
+        source_event(
+            "2024-03-26T08:00:00+00:00",
+            "late-artist",
+            "Late Artist",
+            "late-album",
+            "Late Album",
+            "late-track",
+            "Late Track",
+        ),
+    ]
+    patch_lastfm(monkeypatch, remote, expected_count=3)
 
     result = run_ingest(
         CliRunner(), populated_db, auth_file(tmp_path), tmp_path
@@ -231,3 +242,17 @@ def test_incomplete_ingest_is_not_recorded(populated_db, tmp_path, monkeypatch):
     finally:
         db.close()
     assert table is None
+    db = sqlite3.connect(populated_db)
+    try:
+        play_count = db.execute("SELECT COUNT(*) FROM plays").fetchone()[0]
+        late_play = db.execute(
+            """
+            SELECT 1 FROM plays
+            JOIN tracks ON tracks.id = plays.track_id
+            WHERE tracks.id = 'late-track'
+            """
+        ).fetchone()
+    finally:
+        db.close()
+    assert play_count == 11
+    assert late_play is not None
