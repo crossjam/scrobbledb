@@ -70,6 +70,8 @@ dev = [
     "ty",
     "types-python-dateutil>=2.8.0",
     "pip-audit>=2.0.0",
+    # pip-audit imports pip-api; older releases fail to import on Python 3.15.
+    "pip-api>=0.0.35",
     "cogapp>=3.4.1",
     "datasette>=1.0a49",
     "datasette-mcp>=0.4",
