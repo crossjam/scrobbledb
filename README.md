@@ -41,6 +41,8 @@ uv run scrobbledb reconcile \
 
 Reconciliation includes the start and excludes the end. Explicit offsets let you match calendar dates across daylight-saving changes. Successful, complete syncs record their UTC start and completion times and play-row changes in `sync_runs`. A completed sync may have added or removed nothing.
 
+See the [operations runbook](docs/operations.md) for scheduled syncs, logs, and recovering late scrobbles.
+
 ## Browse on the web or connect an MCP client
 
 ```bash

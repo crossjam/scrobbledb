@@ -20,13 +20,13 @@ The project uses modern GitHub Actions workflows with:
 
 **Steps:**
 1. **Setup**: Checks out code, sets up Python, installs uv with caching
-2. **Install dependencies**: Runs `uv sync` to install project dependencies
+2. **Install dependencies**: Runs `uv sync --locked` to install project dependencies
 3. **Docs consistency**: Runs `poe docs:cli` and fails if cog regenerates any files under `docs/commands`
 4. **Linting**: Runs `poe lint` (ruff check)
 5. **Type checking**: Runs `poe type` (ty type checker)
-6. **Security audit**: Runs `poe audit` (pip-audit for vulnerabilities)
-   - Set to `continue-on-error: true` to not block builds on audit warnings
-7. **Tests**: Runs `poe test` (pytest with verbose output)
+6. **Tests**: Runs `poe test` (pytest with verbose output)
+7. **Security audit**: Runs `poe audit` (pip-audit for vulnerabilities); a failure blocks CI.
+   The audit runs after tests so a new advisory does not hide test results.
 
 **Python versions tested:** 3.13, 3.14
 
@@ -98,13 +98,15 @@ The CI workflow steps can be run locally using the same commands:
 
 ```bash
 # Setup (first time)
-uv sync
+uv sync --locked
 
 # Run the same checks as CI
+uv run poe docs:cli      # Regenerate CLI help documentation
+git diff --exit-code docs/commands  # Check generated docs are unchanged
 uv run poe lint          # Linting
 uv run poe type          # Type checking
-uv run poe audit         # Security audit
 uv run poe test          # Tests
+uv run poe audit         # Security audit
 
 # Or run all checks at once
 uv run poe qa            # Runs all of the above
@@ -147,7 +149,9 @@ To update action versions:
 **If security audit fails:**
 - Review the audit output to understand the vulnerability
 - Update the affected package if possible
-- If a false positive or unavoidable, document why `continue-on-error: true` is acceptable
+- If an advisory is a false positive or has no available fix, document the
+  decision and explicitly configure `pip-audit --ignore-vuln <ID>`; do not
+  silently make the audit non-blocking.
 
 ## Resources
 

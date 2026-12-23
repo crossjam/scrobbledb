@@ -104,8 +104,8 @@ These commands provide read-only access to your scrobbledb database
 using the sqlite-utils CLI. The database path defaults to
 {DEFAULT_DB_DESCRIPTION}.
 
-To check if your database is initialized:
-  scrobbledb init --dry-run
+To see the database path:
+  scrobbledb config location
 
 Core Scrobble Data Tables:
   artists - Artist information (id, name)
@@ -128,7 +128,7 @@ Examples:
   scrobbledb sql rows plays --limit 20
 
   # Use a different database
-  scrobbledb sql query "SELECT * FROM users" --database /path/to/other.db
+  scrobbledb sql --database /path/to/other.db query "SELECT * FROM plays LIMIT 10"
 """
 
         formatter.write_paragraph()
