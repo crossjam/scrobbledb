@@ -2,7 +2,7 @@
 
 [![QA](https://github.com/crossjam/scrobbledb/actions/workflows/qa.yml/badge.svg)](https://github.com/crossjam/scrobbledb/actions/workflows/qa.yml)
 
-**Keep a local, queryable copy of your Last.fm or Libre.fm listening history.**
+**Keep a local, queryable copy of your Last.fm listening history.**
 
 A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI and MCP endpoint.
 
@@ -16,7 +16,7 @@ cd scrobbledb
 uv sync
 ```
 
-1. Get an API key and shared secret from your [Last.fm API account](https://www.last.fm/api/account/create), then run `uv run scrobbledb auth`. For Libre.fm, use `uv run scrobbledb auth --network librefm`. Keep the generated `auth.json` private.
+1. Get an API key and shared secret from your [Last.fm API account](https://www.last.fm/api/account/create), then run `uv run scrobbledb auth`. Keep the generated `auth.json` private.
 2. Run `uv run scrobbledb config init` to initialize the local database and search index.
 3. Run `uv run scrobbledb ingest` to download your history. The first fetch can take several minutes. Later runs start from the newest stored play unless you specify a start date.
 
@@ -65,7 +65,7 @@ Use `scrobbledb import` to bring in JSONL, CSV, or TSV. For custom analysis, `sc
 
 | Command | What it does |
 | --- | --- |
-| [`auth`](docs/commands/auth.md) | Save Last.fm or Libre.fm credentials |
+| [`auth`](docs/commands/auth.md) | Save Last.fm credentials |
 | [`config`](docs/commands/config.md) | Initialize the database, show paths, or reset local data |
 | [`ingest`](docs/commands/ingest.md) | Fetch listening history |
 | [`reconcile`](docs/commands/reconcile.md) | Compare a time window against Last.fm and apply differences |
