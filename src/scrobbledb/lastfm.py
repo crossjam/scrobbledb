@@ -336,6 +336,61 @@ def save_plays_batch(db: Database, plays: list):
     )
 
 
+def insert_plays_if_new(
+    db: Database, plays: list, table_exists: Optional[bool] = None
+) -> int:
+    """
+    Insert play rows without rewriting existing primary keys.
+
+    Plays only contain their primary-key fields, so an ignored conflict is a
+    true no-op. Returning SQLite's affected-row count lets sync history
+    distinguish newly added scrobbles from a successful no-change poll.
+    """
+    if not plays:
+        return 0
+
+    values = [
+        (
+            play["timestamp"].isoformat()
+            if isinstance(play["timestamp"], dt.datetime)
+            else str(play["timestamp"]),
+            play["track_id"],
+        )
+        for play in plays
+    ]
+
+    # sqlite-utils creates the first table with the project's normal key and
+    # foreign-key declaration. There cannot be existing conflicts yet.
+    if table_exists is None:
+        table_exists = db["plays"].exists()
+
+    if not table_exists:
+        db["plays"].insert_all(
+            [
+                {"timestamp": timestamp, "track_id": track_id}
+                for timestamp, track_id in values
+            ],
+            pk=["timestamp", "track_id"],
+            foreign_keys=["track_id"],
+            ignore=True,
+        )
+        return len(set(values))
+
+    # Commit this batch independently of later work (e.g. writing a sync-run
+    # record). An incomplete fetch is intentionally not recorded, so leaving
+    # this raw executemany transaction open would roll its inserts back when
+    # the database connection closes.
+    with db.atomic():
+        cursor = db.conn.executemany(
+            """
+            INSERT OR IGNORE INTO plays (timestamp, track_id)
+            VALUES (?, ?)
+            """,
+            values,
+        )
+    return max(cursor.rowcount, 0)
+
+
 # Field name aliases for flexible input parsing
 FIELD_ALIASES = {
     "timestamp": ["timestamp", "time", "played_at", "date", "datetime", "when"],

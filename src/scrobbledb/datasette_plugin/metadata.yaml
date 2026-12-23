@@ -13,7 +13,8 @@ databases:
   $DATABASE:
     description: >-
       A scrobbledb listening history: every play, and the artists, albums and
-      tracks it refers to. Four tables, each a plain row store -- the analytics
+      tracks it refers to. The four library tables are plain row stores; a
+      hidden operational table records successful sync runs. The analytics
       live in the stored queries listed below the tables, not in the schema.
     tables:
       plays:

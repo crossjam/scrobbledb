@@ -2,6 +2,11 @@
 
 Fetch recent plays from Last.fm/Libre.fm using saved credentials and insert them into the database. The command can limit the time window, batch inserts, emit verbose logging, and optionally dry-run to validate access without writing.
 
+Each successful, complete ingest also appends a `sync_runs` record with UTC
+start/completion times, the requested window, fetched and added play counts,
+and whether any new plays were added. Dry runs and incomplete Last.fm
+snapshots are not recorded.
+
 ## Usage
 
 <!-- [[[cog

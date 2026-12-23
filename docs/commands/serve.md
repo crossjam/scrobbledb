@@ -112,7 +112,13 @@ Use the host and port you passed to `serve`. The endpoint is provided by [datase
 | `listening_rollup` | Plays by day, month or year |
 | `artist_details`, `album_details`, `track_details` | Details for one artist, album or track |
 | `search_music` | Full-text search across the library |
+| `latest_sync` | Most recent successful sync time, window and play-row change counts |
 | `list_databases`, `get_database_schema`, `execute_sql` | Read-only built-ins from datasette-mcp |
+
+`latest_sync` returns `found: false` until a complete `ingest` or `reconcile`
+run has been recorded. Otherwise it returns the latest run's UTC times, window,
+expected/fetched counts and play-row change counts. `changed` means plays were
+added or removed; metadata-only refreshes do not set it.
 
 ### Connecting a client
 

@@ -26,6 +26,7 @@ from . import lastfm
 from . import sql as sql_commands
 from . import export as export_command
 from . import reconcile as reconcile_command
+from . import sync_history
 from . import serve as serve_command
 from .analytics_indexes import (
     INDEX_TARGETS,
@@ -722,11 +723,13 @@ def _ingest_no_batch(db, history, expected_count):
         expected_count: Expected number of tracks for progress bar
         
     Returns:
-        Tuple of (min_timestamp, max_timestamp, track_count)
+        Tuple of (min_timestamp, max_timestamp, track_count, added_count)
     """
     min_timestamp = None
     max_timestamp = None
     track_count = 0
+    added_count = 0
+    plays_table_exists = db["plays"].exists()
     
     with Progress(
         SpinnerColumn(),
@@ -742,7 +745,10 @@ def _ingest_no_batch(db, history, expected_count):
             lastfm.save_artist(db, track["artist"])
             lastfm.save_album(db, track["album"])
             lastfm.save_track(db, track["track"])
-            lastfm.save_play(db, track["play"])
+            added_count += lastfm.insert_plays_if_new(
+                db, [track["play"]], table_exists=plays_table_exists
+            )
+            plays_table_exists = True
             
             # Track timestamp range
             timestamp = track["play"]["timestamp"]
@@ -754,7 +760,7 @@ def _ingest_no_batch(db, history, expected_count):
             
             progress.advance(task)
     
-    return min_timestamp, max_timestamp, track_count
+    return min_timestamp, max_timestamp, track_count, added_count
 
 
 def _ingest_batch(db, history, expected_count, batch_size):
@@ -768,22 +774,28 @@ def _ingest_batch(db, history, expected_count, batch_size):
         batch_size: Number of records to buffer before flushing
         
     Returns:
-        Tuple of (min_timestamp, max_timestamp, track_count)
+        Tuple of (min_timestamp, max_timestamp, track_count, added_count)
     """
     min_timestamp = None
     max_timestamp = None
     track_count = 0
+    added_count = 0
+    plays_table_exists = db["plays"].exists()
     
     # Batch buffers
     batch = {"artists": [], "albums": [], "tracks": [], "plays": []}
     
     def flush_batch():
         """Flush the current batch to the database."""
+        nonlocal added_count, plays_table_exists
         if batch["artists"]:
             lastfm.save_artists_batch(db, batch["artists"])
             lastfm.save_albums_batch(db, batch["albums"])
             lastfm.save_tracks_batch(db, batch["tracks"])
-            lastfm.save_plays_batch(db, batch["plays"])
+            added_count += lastfm.insert_plays_if_new(
+                db, batch["plays"], table_exists=plays_table_exists
+            )
+            plays_table_exists = True
             batch["artists"].clear()
             batch["albums"].clear()
             batch["tracks"].clear()
@@ -823,7 +835,7 @@ def _ingest_batch(db, history, expected_count, batch_size):
         # Flush any remaining records
         flush_batch()
     
-    return min_timestamp, max_timestamp, track_count
+    return min_timestamp, max_timestamp, track_count, added_count
 
 
 @cli.command()
@@ -980,6 +992,7 @@ def ingest(
     user = network.get_user(auth_data["lastfm_username"])
     # playcount = user.get_playcount()
 
+    sync_started_at = sync_history.utc_now()
     playcount = lastfm.recent_tracks_count(
         user,
         since_date,
@@ -1022,9 +1035,13 @@ def ingest(
 
     # Ingest tracks using the appropriate mode
     if no_batch:
-        min_timestamp, max_timestamp, track_count = _ingest_no_batch(db, history, expected_count)
+        min_timestamp, max_timestamp, track_count, added_count = _ingest_no_batch(
+            db, history, expected_count
+        )
     else:
-        min_timestamp, max_timestamp, track_count = _ingest_batch(db, history, expected_count, batch_size)
+        min_timestamp, max_timestamp, track_count, added_count = _ingest_batch(
+            db, history, expected_count, batch_size
+        )
 
     # Calculate elapsed time
     elapsed_time = time.time() - start_time
@@ -1034,6 +1051,27 @@ def ingest(
     console.print("[cyan]Updating search index...[/cyan]")
     lastfm.setup_fts5(db)  # Idempotent: creates missing triggers
     lastfm.rebuild_fts5(db)  # Populate index with ingested data
+    if track_count == expected_count:
+        sync_history.record_sync_run(
+            db,
+            source=auth_data.get("lastfm_network", "lastfm"),
+            operation="ingest",
+            started_at=sync_started_at,
+            completed_at=sync_history.utc_now(),
+            since=since_date,
+            until=until_date,
+            until_exclusive=False,
+            expected_count=expected_count,
+            fetched_count=track_count,
+            added_count=added_count,
+            removed_count=0,
+            unchanged_count=track_count - added_count,
+        )
+    else:
+        console.print(
+            f"[yellow]Sync history not recorded:[/yellow] Last.fm expected "
+            f"{expected_count} plays but ingestion fetched {track_count}."
+        )
 
     console.print(
         f"[green]✓[/green] Successfully ingested tracks to: [cyan]{database}[/cyan]"

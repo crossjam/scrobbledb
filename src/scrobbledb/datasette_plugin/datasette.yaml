@@ -52,6 +52,10 @@ databases:
         hidden: true
       tracks_fts_config:
         hidden: true
+      # Sync run details are operational metadata, surfaced to MCP through
+      # `latest_sync` rather than as a browsing table.
+      sync_runs:
+        hidden: true
       plays:
         # Most recent first: a listening history read from the top is a
         # timeline, and read from the bottom is an archive. The spec asks for

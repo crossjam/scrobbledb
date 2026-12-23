@@ -32,6 +32,7 @@ from mcp import Client  # noqa: E402
 import datasette_mcp  # noqa: E402
 from scrobbledb import domain_queries as dq  # noqa: E402
 from scrobbledb import lastfm  # noqa: E402
+from scrobbledb import sync_history  # noqa: E402
 from scrobbledb import serve as serve_module  # noqa: E402
 from scrobbledb.datasette_plugin import add_read_only_database  # noqa: E402
 from scrobbledb.datasette_plugin import config as plugin_config  # noqa: E402
@@ -50,6 +51,7 @@ UPSTREAM_TOOLS = {"list_databases", "get_database_schema", "execute_sql"}
 #: must appear in some domain tool's name.
 REQUIRED_CATEGORIES = [
     "overview",
+    "latest_sync",
     "top_artists",
     "top_albums",
     "top_tracks",
@@ -376,6 +378,85 @@ async def test_every_domain_tool_succeeds_when_permitted(mcp_db):
     assert len(outcomes) >= len(REQUIRED_CATEGORIES)
     for name, result in outcomes.items():
         assert not result.is_error, f"{name}: {result.content[0].text}"
+
+
+@pytest.mark.asyncio
+async def test_latest_sync_reports_no_history_before_first_record(mcp_db):
+    async with mcp_session(mcp_db) as (client, _):
+        result = await client.call_tool("latest_sync", {})
+
+    value = structured(result)
+    assert value == {
+        "found": False,
+        "latest": None,
+        "message": "No sync history has been recorded yet.",
+    }
+
+
+@pytest.mark.asyncio
+async def test_latest_sync_returns_the_latest_run_and_change_counts(mcp_db):
+    db = sqlite_utils.Database(mcp_db)
+    start = datetime(2026, 12, 17, 1, tzinfo=timezone.utc)
+    finish = datetime(2026, 12, 17, 1, 0, 3, tzinfo=timezone.utc)
+    sync_history.record_sync_run(
+        db,
+        source="lastfm",
+        operation="ingest",
+        started_at=start,
+        completed_at=finish,
+        since=start,
+        until=finish,
+        until_exclusive=False,
+        expected_count=12,
+        fetched_count=12,
+        added_count=4,
+        removed_count=0,
+        unchanged_count=8,
+    )
+    latest_start = datetime(2026, 12, 18, 2, tzinfo=timezone.utc)
+    latest_finish = datetime(2026, 12, 18, 2, 0, 5, tzinfo=timezone.utc)
+    sync_history.record_sync_run(
+        db,
+        source="lastfm",
+        operation="reconcile",
+        started_at=latest_start,
+        completed_at=latest_finish,
+        since=latest_start,
+        until=latest_finish,
+        until_exclusive=True,
+        expected_count=20,
+        fetched_count=20,
+        added_count=2,
+        removed_count=3,
+        unchanged_count=15,
+        preserved_count=1,
+    )
+    db.close()
+
+    async with mcp_session(mcp_db) as (client, _):
+        result = await client.call_tool("latest_sync", {})
+
+    value = structured(result)
+    assert value["found"] is True
+    assert value["message"] is None
+    assert value["latest"] == {
+        "id": 2,
+        "source": "lastfm",
+        "operation": "reconcile",
+        "started_at": "2026-12-18T02:00:00.000000+00:00",
+        "completed_at": "2026-12-18T02:00:05.000000+00:00",
+        "since": "2026-12-18T02:00:00.000000+00:00",
+        "until": "2026-12-18T02:00:05.000000+00:00",
+        "until_exclusive": True,
+        "expected_count": 20,
+        "fetched_count": 20,
+        "added_count": 2,
+        "removed_count": 3,
+        "unchanged_count": 15,
+        "preserved_count": 1,
+        "complete": True,
+        "changed": True,
+    }
 
 
 @pytest.mark.asyncio
