@@ -8,7 +8,7 @@ A scrobble is a record of a track you played. scrobbledb downloads those records
 
 ## Quick start
 
-Requires Python 3.13 or later and [uv](https://github.com/astral-sh/uv).
+Requires Python 3.13 or later and [uv](https://github.com/astral-sh/uv). CI tests Python 3.13, 3.14, and 3.15.
 
 ```bash
 git clone https://github.com/crossjam/scrobbledb.git
