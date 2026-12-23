@@ -6,6 +6,8 @@
 
 A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI and MCP endpoint.
 
+Libre.fm support is entirely feasible, but it hasn’t been prioritized to date; the current setup guide focuses on Last.fm.
+
 ## Quick start
 
 Requires Python 3.13 or later and [uv](https://github.com/astral-sh/uv). CI tests Python 3.13, 3.14, and 3.15.
