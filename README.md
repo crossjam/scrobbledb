@@ -48,7 +48,7 @@ uv sync --extra serve
 uv run scrobbledb serve
 ```
 
-Open `http://127.0.0.1:8001/` for the read-only Datasette UI. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [serve guide](docs/commands/serve.md) for client configuration and security notes. The server has no built-in authentication; keep it local unless you have secured access.
+Open `http://127.0.0.1:8001/` for the read-only Datasette UI. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
 
 ## Export your data
 
