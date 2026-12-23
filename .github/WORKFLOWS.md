@@ -108,8 +108,9 @@ uv run poe type          # Type checking
 uv run poe test          # Tests
 uv run poe audit         # Security audit
 
-# Or run all checks at once
-uv run poe qa            # Runs all of the above
+# Or run lint, type checks, tests and audit together.
+# Run the docs consistency commands above separately.
+uv run poe qa
 ```
 
 ## Maintenance
