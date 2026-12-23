@@ -42,6 +42,29 @@ def populated_db(temp_db):
     yield db, path
 
 
+def test_sql_help_custom_database_example_runs(populated_db):
+    """The published custom-database example must use the actual CLI seam."""
+    import json
+    import shlex
+
+    _, path = populated_db
+    runner = CliRunner()
+    help_result = runner.invoke(cli.cli, ["sql", "--help"], terminal_width=160)
+    assert help_result.exit_code == 0
+    example = (
+        help_result.output.split("# Use a different database\n", 1)[1]
+        .strip()
+        .splitlines()[0]
+        .strip()
+    )
+    args = shlex.split(example)
+    assert args[0] == "scrobbledb"
+    args[args.index("/path/to/other.db")] = path
+    result = runner.invoke(cli.cli, args[1:])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)[0]["track_id"] == "track-1"
+
+
 def test_sql_triggers_command(populated_db):
     """Test the sql triggers command."""
     db, path = populated_db

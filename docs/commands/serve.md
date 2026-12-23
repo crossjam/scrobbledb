@@ -102,43 +102,4 @@ http://127.0.0.1:8001/-/mcp
 
 Use the host and port you passed to `serve`. The endpoint is provided by [datasette-mcp](https://github.com/datasette/datasette-mcp) and extended with tools that speak scrobbledb's data model.
 
-### Tools
-
-| Tool | Purpose |
-| --- | --- |
-| `collection_overview` | Totals and the first and last play |
-| `top_artists`, `top_albums`, `top_tracks` | Rankings, optionally within a time range or for one artist |
-| `recent_plays` | Play history, filterable by artist, album, track and time |
-| `listening_rollup` | Plays by day, month or year |
-| `artist_details`, `album_details`, `track_details` | Details for one artist, album or track |
-| `search_music` | Full-text search across the library |
-| `latest_sync` | Most recent successful sync time, window and play-row change counts |
-| `list_databases`, `get_database_schema`, `execute_sql` | Read-only built-ins from datasette-mcp |
-
-`latest_sync` returns `found: false` until a complete `ingest` or `reconcile`
-run has been recorded. Otherwise it returns the latest run's UTC times, window,
-expected/fetched counts and play-row change counts. `changed` means plays were
-added or removed; metadata-only refreshes do not set it.
-
-### Connecting a client
-
-Start the server, then point your MCP client at the URL above. For Claude Code:
-
-```bash
-claude mcp add --transport http scrobbledb http://127.0.0.1:8001/-/mcp
-```
-
-For a client configured with a JSON file, add a server entry of the same shape:
-
-```json
-{
-  "mcpServers": {
-    "scrobbledb": {
-      "type": "http",
-      "url": "http://127.0.0.1:8001/-/mcp"
-    }
-  }
-}
-```
-
-Once connected, the client lists the tools above. Try asking for your top artists last month or what you listened to most recently.
+See the [MCP guide](../mcp.md) for client setup, tool arguments, response formats, and troubleshooting.

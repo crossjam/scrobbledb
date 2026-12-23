@@ -11,6 +11,8 @@ This guide orients you to the `scrobbledb` command-line interface and links to d
 - The CLI supports a global `--log-config` option for custom Loguru settings and `-V/--version` for version output.
 - Use only trusted logging configuration files, both with `--log-config` and at the default user-data location. Loguru configuration can import and call Python code when loaded.
 
+For client setup and tool examples, see the [MCP guide](mcp.md).
+
 ## Command index
 
 | Command | Purpose | Reference |
