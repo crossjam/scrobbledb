@@ -918,6 +918,7 @@ def test_spa_is_served_from_fastapi(comparison_db):
         "A little time travel for your ears"
     )
     assert ".title-copy { text-align: center; }" in response.text
+    assert ".date-nav { margin-top: 12px;" in response.text
     assert (
         "Compare today’s scrobbles with this date in your listening history."
         not in response.text
