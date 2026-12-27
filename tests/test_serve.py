@@ -349,6 +349,95 @@ async def test_built_server_serves_only_the_scrobbledb_database(populated_db):
 
 
 @pytest.mark.asyncio
+async def test_exedev_identity_gates_all_datasette_read_surfaces(
+    populated_db, monkeypatch
+):
+    """Only the configured proxy user can view pages, queries, and SQL."""
+    from scrobbledb.datasette_plugin import config as plugin_config
+
+    owner_id = "test-owner-user-id"
+    monkeypatch.setenv(plugin_config.EXEDEV_USER_ID_ENV, owner_id)
+    database_name = Path(populated_db).stem
+    ds = serve_module.build_datasette(populated_db)
+    protected_routes = {
+        "view-instance": "/",
+        "view-database": f"/{database_name}",
+        "view-table": f"/{database_name}/plays.json?_size=1",
+        "view-query": f"/{database_name}/overview.json",
+    }
+    assert set(protected_routes) == (
+        set(plugin_config.EXEDEV_RESTRICTED_ACTIONS) - {"view-database-download"}
+    )
+
+    try:
+        await ds.invoke_startup()
+        for headers in (
+            {},
+            {"X-ExeDev-UserID": "another-user"},
+            {
+                "X-ExeDev-UserID": "another-user",
+                "X-ExeDev-Email": "owner@example.test",
+            },
+        ):
+            for action, route in protected_routes.items():
+                response = await ds.client.get(route, headers=headers)
+                assert response.status_code in {401, 403}, (
+                    f"{action} unexpectedly allowed {headers!r}: {response.status_code}"
+                )
+
+        owner_headers = {"X-ExeDev-UserID": owner_id}
+        for action, route in protected_routes.items():
+            response = await ds.client.get(route, headers=owner_headers)
+            assert response.status_code == 200, (
+                f"{action} denied to owner: {response.status_code} {response.text}"
+            )
+
+        # The permission is owner-only, though this server additionally
+        # disables raw file downloads for its read-only database connection.
+        from datasette.resources import DatabaseResource
+
+        database_resource = DatabaseResource(database=database_name)
+        assert await ds.allowed(
+            action="view-database-download",
+            resource=database_resource,
+            actor={"id": owner_id},
+        )
+        assert not await ds.allowed(
+            action="view-database-download",
+            resource=database_resource,
+            actor={"id": "another-user"},
+        )
+
+        # This action is also the authorization gate used by Datasette's SQL
+        # endpoint and MCP SQL/domain tools.
+        sql_response = await ds.client.get(
+            f"/{database_name}/-/query.json",
+            params={"sql": "select 1"},
+            headers=owner_headers,
+        )
+        assert sql_response.status_code == 200, sql_response.text
+        for headers in (
+            {},
+            {"X-ExeDev-UserID": "another-user"},
+        ):
+            response = await ds.client.get(
+                f"/{database_name}/-/query.json",
+                params={"sql": "select 1"},
+                headers=headers,
+            )
+            assert response.status_code in {401, 403}, response.text
+
+        this_day = await ds.client.get("/this-day/", headers=owner_headers)
+        assert this_day.status_code == 200, this_day.text
+        denied_this_day = await ds.client.get(
+            "/this-day/", headers={"X-ExeDev-UserID": "another-user"}
+        )
+        assert denied_this_day.status_code in {401, 403}, denied_this_day.text
+    finally:
+        ds.close()
+
+
+@pytest.mark.asyncio
 async def test_a_database_file_named_memory_is_still_served(tmp_path, populated_db):
     """The `_memory` removal must not take a file of that name with it."""
     import shutil

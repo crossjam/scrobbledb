@@ -172,6 +172,19 @@ class ThisDayASGIRouter:
 
 
 @hookimpl
+def actor_from_request(datasette, request):
+    """Turn the trusted exe.dev proxy identity into a Datasette actor."""
+    user_id = request.headers.get("X-ExeDev-UserID")
+    if not user_id:
+        return None
+    actor = {"id": user_id}
+    email = request.headers.get("X-ExeDev-Email")
+    if email:
+        actor["email"] = email
+    return actor
+
+
+@hookimpl
 def asgi_wrapper(datasette):
     """Mount the FastAPI SPA at /this-day/ without changing the Datasette port."""
     database = next(
@@ -217,6 +230,7 @@ def prepare_connection(conn):
 
 __all__ = [
     "add_read_only_database",
+    "actor_from_request",
     "apply_read_only",
     "asgi_wrapper",
     "prepare_connection",

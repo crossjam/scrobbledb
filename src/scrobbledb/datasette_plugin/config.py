@@ -21,6 +21,7 @@ named their file. `$DATABASE` stands in for that name until load time.
 """
 
 import importlib.resources
+import os
 from typing import Any, Mapping
 
 import yaml
@@ -36,6 +37,18 @@ CONFIG_FILE = "datasette.yaml"
 #: braces and percent signs, and neither `str.format` nor `%` can be let near
 #: them.
 DATABASE_PLACEHOLDER = "$DATABASE"
+EXEDEV_USER_ID_ENV = "SCROBBLEDB_EXEDEV_USER_ID"
+
+# Root-level Datasette actions that expose read-only content. These are
+# intentionally action-based rather than table-by-table so a newly added
+# scrobbledb table is private by default when exe.dev identity gating is on.
+EXEDEV_RESTRICTED_ACTIONS = (
+    "view-instance",
+    "view-database",
+    "view-database-download",
+    "view-table",
+    "view-query",
+)
 
 
 def _load(filename: str) -> dict[str, Any]:
@@ -71,4 +84,13 @@ def load_metadata(database_name: str) -> dict[str, Any]:
 
 def load_config(database_name: str) -> dict[str, Any]:
     """Server behaviour for `database_name`, for `Datasette(config=...)`."""
-    return _rename_database(_load(CONFIG_FILE), database_name)
+    config = _rename_database(_load(CONFIG_FILE), database_name)
+    owner_user_id = os.environ.get(EXEDEV_USER_ID_ENV, "").strip()
+    if owner_user_id:
+        permissions = dict(config.get("permissions") or {})
+        permissions.update(
+            {action: {"id": owner_user_id} for action in EXEDEV_RESTRICTED_ACTIONS}
+        )
+        config["permissions"] = permissions
+        config["allow_sql"] = {"id": owner_user_id}
+    return config

@@ -26,6 +26,7 @@ pytest.importorskip("datasette")
 pytest.importorskip("pytest_asyncio")
 pytest.importorskip("datasette_mcp")
 
+import httpx2  # noqa: E402
 import sqlite_utils  # noqa: E402
 from mcp import Client  # noqa: E402
 
@@ -1090,3 +1091,48 @@ async def test_a_client_can_use_the_tools_over_http(live_server, mcp_db):
     returncode, _, err = server.interrupt()
     assert returncode == 0, err
     assert sha256(mcp_db) == before
+
+
+@pytest.mark.asyncio
+async def test_mcp_over_http_uses_the_exedev_owner_identity(
+    live_server, mcp_db, monkeypatch
+):
+    """The proxy actor is carried through to MCP permission checks."""
+    owner_id = "test-owner-user-id"
+    monkeypatch.setenv(plugin_config.EXEDEV_USER_ID_ENV, owner_id)
+    server = live_server(mcp_db)
+
+    class ExeDevIdentity(httpx2.Auth):
+        def __init__(self, user_id):
+            self.user_id = user_id
+
+        def auth_flow(self, request):
+            request.headers["X-ExeDev-UserID"] = self.user_id
+            yield request
+
+    try:
+        async with Client(server.url + "-/mcp") as anonymous:
+            denied = await anonymous.call_tool("collection_overview", {})
+            assert denied.is_error
+
+        async with Client(
+            server.url + "-/mcp", auth=ExeDevIdentity("another-user")
+        ) as other_user:
+            denied = await other_user.call_tool("collection_overview", {})
+            assert denied.is_error
+
+        async with Client(server.url + "-/mcp", auth=ExeDevIdentity(owner_id)) as owner:
+            overview = structured(await owner.call_tool("collection_overview", {}))
+            sql = await owner.call_tool(
+                "execute_sql",
+                {
+                    "database": mcp_db.stem,
+                    "sql": "SELECT COUNT(*) FROM plays",
+                },
+            )
+            assert not sql.is_error, sql.content[0].text
+
+        assert overview["total_scrobbles"] >= 16
+    finally:
+        returncode, _, err = server.interrupt()
+        assert returncode == 0, err
