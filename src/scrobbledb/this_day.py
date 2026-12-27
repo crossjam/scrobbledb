@@ -22,7 +22,9 @@ MIX_WORDING = re.compile(
     r"|live\s+mix|boiler\s+room|radio\s+set)\b",
     re.IGNORECASE,
 )
-ID_TRACK_WORDING = re.compile(r"^\s*ID(?:[\s-]*#?\s*\d+)?\b", re.IGNORECASE)
+ID_TRACK_WORDING = re.compile(
+    r"^\s*ID(?:[\s-]*#?\s*\d+)?\s*$", re.IGNORECASE
+)
 MIN_KNOWN_ALBUM_TRACKS = 3
 
 
@@ -356,24 +358,35 @@ def _sessionize_day(
             current_album_run.append(item)
         if len(current_album_run) >= 2:
             album_runs.append(current_album_run)
-        album_clusters = [
+        # Track-wording clusters are carved out of album runs before album
+        # classification.  A track mix can be only a prefix, suffix, or
+        # middle of a same-album run; filtering by album title alone would
+        # otherwise discard the useful remainder of that run.
+        track_mix_rows = {
+            id(item[4]) for run in mix_runs for item in run
+        }
+        split_album_runs: list[list[tuple[dt.datetime, sqlite3.Row]]] = []
+        for run in album_runs:
+            remainder: list[tuple[dt.datetime, sqlite3.Row]] = []
+            for item in run:
+                if id(item[1]) in track_mix_rows:
+                    if len(remainder) >= 2:
+                        split_album_runs.append(remainder)
+                    remainder = []
+                else:
+                    remainder.append(item)
+            if len(remainder) >= 2:
+                split_album_runs.append(remainder)
+        classified_album_clusters = [
             cluster
-            for run in album_runs
+            for run in split_album_runs
             if (cluster := _album_cluster(run, known_album_track_ids, zone))
         ]
-        track_mix_album_keys = {
-            _album_title_key(item[4]["album"])
-            for run in mix_runs
-            for item in run
-        }
         mix_album_clusters = [
-            cluster for cluster in album_clusters if cluster["is_dj_mix"]
+            cluster for cluster in classified_album_clusters if cluster["is_dj_mix"]
         ]
         album_clusters = [
-            cluster
-            for cluster in album_clusters
-            if not cluster["is_dj_mix"]
-            and _album_title_key(cluster["name"]) not in track_mix_album_keys
+            cluster for cluster in classified_album_clusters if not cluster["is_dj_mix"]
         ]
         mix_clusters = track_mix_clusters + [
             {**cluster, "field": "album"} for cluster in mix_album_clusters

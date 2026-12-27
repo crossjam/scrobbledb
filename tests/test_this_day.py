@@ -242,6 +242,111 @@ def test_id_track_cluster_is_classified_as_high_confidence_mix(comparison_db):
     )
 
 
+def test_track_mix_subset_preserves_same_album_remainder(comparison_db):
+    with sqlite3.connect(comparison_db) as conn:
+        start = datetime(2025, 6, 15, 14, tzinfo=timezone.utc)
+        for index, title in enumerate(("DJ Set", "DJ Set", "Regular track", "Another track")):
+            artist_id = f"subset-artist-{index}"
+            album_id = f"subset-album-{index}"
+            track_id = f"subset-track-{index}"
+            conn.execute(
+                "INSERT INTO artists (id, name) VALUES (?, ?)",
+                (artist_id, f"subset artist {index}"),
+            )
+            conn.execute(
+                "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
+                (album_id, "Shared Album", artist_id),
+            )
+            conn.execute(
+                "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
+                (track_id, album_id, title),
+            )
+            conn.execute(
+                "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+                ((start + timedelta(minutes=4 * index)).isoformat(), track_id),
+            )
+
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    session = next(
+        session
+        for session in response.json()["sessions"]
+        if any(cluster["name"] == "DJ Set" for cluster in session["mix_clusters"])
+    )
+    assert any(
+        cluster["name"] == "DJ Set" and cluster["play_count"] == 2
+        for cluster in session["mix_clusters"]
+    )
+    album = next(
+        cluster
+        for cluster in session["album_clusters"]
+        if cluster["name"] == "Shared Album"
+    )
+    assert album["play_count"] == 2
+    assert album["possible_complete_album"] is False
+
+
+def test_ordinary_id_wording_is_not_a_mix(comparison_db):
+    with sqlite3.connect(comparison_db) as conn:
+        start = datetime(2025, 6, 15, 16, tzinfo=timezone.utc)
+        titles = ("ID card", "ID track", "Regular one", "Regular two", "Regular three")
+        for index, title in enumerate(titles):
+            artist_id = f"ordinary-id-artist-{index}"
+            album_id = f"ordinary-id-album-{index}"
+            track_id = f"ordinary-id-track-{index}"
+            conn.execute(
+                "INSERT INTO artists (id, name) VALUES (?, ?)",
+                (artist_id, f"ordinary ID artist {index}"),
+            )
+            conn.execute(
+                "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
+                (album_id, "Ordinary ID Album", artist_id),
+            )
+            conn.execute(
+                "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
+                (track_id, album_id, title),
+            )
+            conn.execute(
+                "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+                ((start + timedelta(minutes=4 * index)).isoformat(), track_id),
+            )
+
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    session = next(
+        session
+        for session in response.json()["sessions"]
+        if any(cluster["name"] == "Ordinary ID Album" for cluster in session["album_clusters"])
+    )
+    assert session["high_confidence_mix"] is False
+    assert not any(
+        cluster["name"] == "Ordinary ID Album" for cluster in session["mix_clusters"]
+    )
+    album = next(
+        cluster
+        for cluster in session["album_clusters"]
+        if cluster["name"] == "Ordinary ID Album"
+    )
+    assert album["id_track_count"] == 0
+    assert album["possible_complete_album"] is True
+
+
 def test_day_detail_groups_album_runs_and_flags_local_completeness(comparison_db):
     with sqlite3.connect(comparison_db) as conn:
         for title, prefix, start, played_count in (
