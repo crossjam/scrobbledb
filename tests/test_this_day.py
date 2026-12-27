@@ -1027,6 +1027,120 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
         datasette.close()
 
 
+def test_this_day_mount_enforces_datasette_permissions_before_database_reads(
+    comparison_db, monkeypatch
+):
+    from datasette import hookimpl
+    from datasette.plugins import pm
+    from datasette.tokens import TokenInvalid
+
+    from scrobbledb import this_day as this_day_module
+    from scrobbledb.datasette_plugin import config as plugin_config
+    from scrobbledb.serve import build_datasette
+
+    class AuthPlugin:
+        @hookimpl
+        def actor_from_request(self, datasette, request):
+            if request.headers.get("authorization") == "Bearer invalid":
+                raise TokenInvalid()
+            if request.headers.get("x-this-day-actor") == "reader":
+                return {"id": "reader"}
+
+    load_config = plugin_config.load_config
+
+    def restricted_config(database_name):
+        config = load_config(database_name)
+        config["settings"]["sql_time_limit_ms"] = 4321
+        config["permissions"] = {
+            "view-instance": {"id": "reader"},
+            "view-database": {"id": "reader"},
+            "view-table": {"id": "reader"},
+        }
+        return config
+
+    monkeypatch.setattr(plugin_config, "load_config", restricted_config)
+    fetchall = this_day_module._fetchall
+    query_time_limits = []
+
+    def record_fetchall(conn, sql, params=(), *, time_limit_ms=None):
+        query_time_limits.append(time_limit_ms)
+        return fetchall(conn, sql, params, time_limit_ms=time_limit_ms)
+
+    monkeypatch.setattr(this_day_module, "_fetchall", record_fetchall)
+    datasette = build_datasette(comparison_db)
+    target_database = datasette.get_database()
+    database_reads = []
+    this_day_reads = []
+    execute_fn = target_database.execute_fn
+
+    async def record_database_read(fn):
+        database_reads.append(fn)
+        if fn.__name__ == "read_from_prepared_connection":
+            this_day_reads.append(fn)
+        return await execute_fn(fn)
+
+    monkeypatch.setattr(target_database, "execute_fn", record_database_read)
+    auth_plugin = AuthPlugin()
+    pm.register(auth_plugin, name="test_this_day_permissions")
+
+    try:
+        with TestClient(datasette.app()) as client:
+            # Datasette may inspect tables during application startup; count
+            # only reads that happen in response to the protected requests.
+            database_reads.clear()
+            requests = [
+                (
+                    "/this-day/api/this-day",
+                    {"date": "2026-06-15", "timezone": "UTC"},
+                ),
+                (
+                    "/this-day/api/day",
+                    {"date": "2025-06-15", "timezone": "UTC"},
+                ),
+            ]
+            for path, params in requests:
+                response = client.get(path, params=params)
+                assert response.status_code == 403
+                assert response.headers["cache-control"] == "private, no-store"
+                assert database_reads == []
+
+            invalid_token = client.get(
+                requests[0][0],
+                params=requests[0][1],
+                headers={"Authorization": "Bearer invalid"},
+            )
+            assert invalid_token.status_code == 401
+            assert invalid_token.headers["cache-control"] == "private, no-store"
+            assert database_reads == []
+
+            headers = {"x-this-day-actor": "reader"}
+            page = client.get("/this-day/", headers=headers)
+            assert page.status_code == 200
+            database_reads.clear()
+            this_day_reads.clear()
+
+            summary = client.get(requests[0][0], params=requests[0][1], headers=headers)
+            assert summary.status_code == 200
+            assert len(this_day_reads) == 1
+            assert query_time_limits
+            assert set(query_time_limits) == {4321}
+            assert summary.headers["cache-control"] == "private, no-store"
+            assert {
+                name.strip().lower()
+                for name in summary.headers["vary"].split(",")
+            } >= {"authorization", "cookie", "origin"}
+
+            query_time_limits.clear()
+            details = client.get(requests[1][0], params=requests[1][1], headers=headers)
+            assert details.status_code == 200
+            assert len(this_day_reads) == 2
+            assert query_time_limits
+            assert set(query_time_limits) == {4321}
+    finally:
+        pm.unregister(auth_plugin)
+        datasette.close()
+
+
 def test_uninitialized_database_returns_helpful_error(tmp_path):
     empty_database = tmp_path / "empty.sqlite"
     sqlite3.connect(empty_database).close()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from collections import Counter, defaultdict
 from contextlib import closing
@@ -69,8 +70,29 @@ def _connect_readonly(database_path: Path) -> sqlite3.Connection:
     )
 
 
+def _fetchall(
+    conn: sqlite3.Connection,
+    sql: str,
+    params: tuple[str, ...] = (),
+    *,
+    time_limit_ms: int | None = None,
+) -> list[sqlite3.Row]:
+    """Fetch a complete query result, optionally under Datasette's SQL limit."""
+    if time_limit_ms is None:
+        return conn.execute(sql, params).fetchall()
+
+    from datasette.database import sqlite_timelimit
+
+    with sqlite_timelimit(conn, time_limit_ms):
+        return conn.execute(sql, params).fetchall()
+
+
 def _matching_plays(
-    conn: sqlite3.Connection, day: dt.date, zone: ZoneInfo
+    conn: sqlite3.Connection,
+    day: dt.date,
+    zone: ZoneInfo,
+    *,
+    time_limit_ms: int | None = None,
 ) -> list[tuple[dt.datetime, sqlite3.Row]]:
     since, until = _utc_bounds(day, zone)
     start_utc = dt.datetime.fromisoformat(since)
@@ -89,7 +111,8 @@ def _matching_plays(
         candidate_until = (end_utc + LOOKUP_PADDING).isoformat(
             timespec="seconds"
         )
-    rows = conn.execute(
+    rows = _fetchall(
+        conn,
         """
         SELECT
             p.timestamp,
@@ -107,7 +130,8 @@ def _matching_plays(
         ORDER BY p.timestamp, p.track_id
         """,
         (candidate_since, candidate_until),
-    ).fetchall()
+        time_limit_ms=time_limit_ms,
+    )
 
     matching_plays = []
     for row in rows:
@@ -126,24 +150,35 @@ def _album_title_key(title: str | None) -> str:
     return " ".join((title or "").split()).casefold()
 
 
-def _known_album_track_ids(conn: sqlite3.Connection) -> dict[str, set[str]]:
+def _known_album_track_ids(
+    conn: sqlite3.Connection, *, time_limit_ms: int | None = None
+) -> dict[str, set[str]]:
     """Return distinct locally stored track IDs grouped by normalized album title."""
     tracks_by_title: dict[str, set[str]] = defaultdict(set)
-    for row in conn.execute(
+    for row in _fetchall(
+        conn,
         """
         SELECT al.title AS album, t.id AS track_id
         FROM tracks AS t
         JOIN albums AS al ON al.id = t.album_id
-        """
+        """,
+        time_limit_ms=time_limit_ms,
     ):
         tracks_by_title[_album_title_key(row["album"])].add(row["track_id"])
     return tracks_by_title
 
 
 def _summarize_day(
-    conn: sqlite3.Connection, day: dt.date, years_ago: int, zone: ZoneInfo
+    conn: sqlite3.Connection,
+    day: dt.date,
+    years_ago: int,
+    zone: ZoneInfo,
+    *,
+    time_limit_ms: int | None = None,
 ) -> dict:
-    matching_plays = _matching_plays(conn, day, zone)
+    matching_plays = _matching_plays(
+        conn, day, zone, time_limit_ms=time_limit_ms
+    )
     artist_counts: Counter[str] = Counter()
     artist_names: dict[str, str] = {}
     track_counts: Counter[str] = Counter()
@@ -472,7 +507,7 @@ def _sessionize_day(
     return sessions
 
 
-def create_app(database: str | Path):
+def create_app(database: str | Path, *, datasette_database=None):
     """Create a FastAPI application that only reads the selected database."""
     from fastapi import FastAPI, HTTPException, Query
     from fastapi.responses import HTMLResponse
@@ -484,6 +519,26 @@ def create_app(database: str | Path):
         redoc_url=None,
         openapi_url=None,
     )
+    query_time_limit_ms = (
+        datasette_database.ds.sql_time_limit_ms
+        if datasette_database is not None
+        else None
+    )
+
+    def read_directly(operation):
+        with closing(_connect_readonly(database_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            return operation(conn)
+
+    async def read_database(operation):
+        if datasette_database is None:
+            return await asyncio.to_thread(read_directly, operation)
+
+        def read_from_prepared_connection(conn):
+            conn.row_factory = sqlite3.Row
+            return operation(conn)
+
+        return await datasette_database.execute_fn(read_from_prepared_connection)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index():
@@ -491,7 +546,7 @@ def create_app(database: str | Path):
         return HTMLResponse(html)
 
     @app.get("/api/this-day")
-    def this_day(
+    async def this_day(
         day: dt.date = Query(alias="date"),
         timezone_name: str = Query(alias="timezone", min_length=1, max_length=64),
     ):
@@ -513,12 +568,13 @@ def create_app(database: str | Path):
             raise HTTPException(status_code=503, detail="Scrobbledb database was not found.")
 
         try:
-            with closing(_connect_readonly(database_path)) as conn:
-                conn.row_factory = sqlite3.Row
+            def summarize(conn):
                 existing = {
                     row["name"]
-                    for row in conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    for row in _fetchall(
+                        conn,
+                        "SELECT name FROM sqlite_master WHERE type = 'table'",
+                        time_limit_ms=query_time_limit_ms,
                     )
                 }
                 missing = REQUIRED_TABLES - existing
@@ -528,10 +584,17 @@ def create_app(database: str | Path):
                         detail="Database is not initialized; missing tables: "
                         + ", ".join(sorted(missing)),
                     )
-                comparisons = [
-                    _summarize_day(conn, _years_ago(day, years), years, zone)
+                return [
+                    _summarize_day(
+                        conn,
+                        _years_ago(day, years),
+                        years,
+                        zone,
+                        time_limit_ms=query_time_limit_ms,
+                    )
                     for years in YEARS_TO_COMPARE
                 ]
+            comparisons = await read_database(summarize)
         except InvalidScrobbleTimestamp as error:
             raise HTTPException(
                 status_code=503,
@@ -548,7 +611,7 @@ def create_app(database: str | Path):
         }
 
     @app.get("/api/day")
-    def day_detail(
+    async def day_detail(
         day: dt.date = Query(alias="date"),
         timezone_name: str = Query(alias="timezone", min_length=1, max_length=64),
         gap_minutes: int = Query(default=30, ge=5, le=180),
@@ -571,12 +634,13 @@ def create_app(database: str | Path):
             raise HTTPException(status_code=503, detail="Scrobbledb database was not found.")
 
         try:
-            with closing(_connect_readonly(database_path)) as conn:
-                conn.row_factory = sqlite3.Row
+            def build_detail(conn):
                 existing = {
                     row["name"]
-                    for row in conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    for row in _fetchall(
+                        conn,
+                        "SELECT name FROM sqlite_master WHERE type = 'table'",
+                        time_limit_ms=query_time_limit_ms,
                     )
                 }
                 missing = REQUIRED_TABLES - existing
@@ -586,11 +650,21 @@ def create_app(database: str | Path):
                         detail="Database is not initialized; missing tables: "
                         + ", ".join(sorted(missing)),
                     )
-                plays = _matching_plays(conn, day, zone)
-                known_album_track_ids = _known_album_track_ids(conn) if plays else {}
+                plays = _matching_plays(
+                    conn, day, zone, time_limit_ms=query_time_limit_ms
+                )
+                known_album_track_ids = (
+                    _known_album_track_ids(
+                        conn, time_limit_ms=query_time_limit_ms
+                    )
+                    if plays
+                    else {}
+                )
                 sessions = _sessionize_day(
                     plays, zone, gap_minutes, known_album_track_ids
                 )
+                return plays, sessions
+            plays, sessions = await read_database(build_detail)
         except InvalidScrobbleTimestamp as error:
             raise HTTPException(
                 status_code=503,
