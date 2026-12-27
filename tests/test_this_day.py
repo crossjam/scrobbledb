@@ -861,6 +861,11 @@ if (lists.some((list) => list.children.length !== 20)) {
 }
 const paginations = detailBody.querySelectorAll(".play-pagination");
 if (paginations.length !== 2) throw new Error(`paginations: ${paginations.length}`);
+for (let index = 0; index < paginations.length; index++) {
+  if (sections[index].children.indexOf(paginations[index]) > sections[index].children.indexOf(lists[index])) {
+    throw new Error("pagination controls should be above their scrobble list");
+  }
+}
 const pagination = paginations[0];
 const [previous, status, next] = pagination.children;
 if (previous.disabled !== true || next.disabled !== false) throw new Error("first-page button states");

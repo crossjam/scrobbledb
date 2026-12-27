@@ -103,7 +103,7 @@
     .id-clue { color: #c8baff; font-size: .72rem; }
     .session-explanation { margin: 0; padding: 11px 15px 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
     .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
-    .play-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 15px 12px; color: var(--muted); font-size: .72rem; }
+    .play-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 15px 0; color: var(--muted); font-size: .72rem; }
     .play-page-button { padding: 5px 8px; border: 1px solid #4a4c57; border-radius: 7px; color: var(--ink); background: #22252d; font: inherit; cursor: pointer; }
     .play-page-button:disabled { cursor: not-allowed; opacity: .45; }
     .play-page-status { flex: 1; min-width: 120px; font-variant-numeric: tabular-nums; text-align: center; }
@@ -558,8 +558,8 @@
           nextButton.addEventListener("click", () => renderPlayPage(currentPage + 1));
         }
         renderPlayPage(1);
-        section.append(list);
         if (pagination) section.append(pagination);
+        section.append(list);
         sessionList.append(section);
       }
       detailBody.append(sessionList);
