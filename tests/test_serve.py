@@ -360,8 +360,9 @@ async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
         "view-database": f"/{database_name}",
         "view-table": f"/{database_name}/plays.json?_size=1",
         "view-query": f"/{database_name}/overview.json",
+        "daily_scrobbles": f"/{database_name}/daily_scrobbles.json",
     }
-    assert len(public_routes) >= 4
+    assert len(public_routes) >= 5
 
     try:
         await ds.invoke_startup()
@@ -381,6 +382,13 @@ async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
 
         # No identity, a real proxy identity, or a forged MCP marker grants
         # permission to use the ordinary Datasette SQL endpoint.
+        daily_scrobbles = await ds.client.get(
+            f"/{database_name}/daily_scrobbles.json", params={"_shape": "array"}
+        )
+        assert daily_scrobbles.status_code == 200, daily_scrobbles.text
+        assert daily_scrobbles.json(), "the anonymous query returned no rows"
+        assert set(daily_scrobbles.json()[0]) == {"day", "n"}
+
         for headers in (
             {},
             {"X-ExeDev-UserID": "another-user"},

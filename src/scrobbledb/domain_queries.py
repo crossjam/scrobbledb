@@ -2355,6 +2355,36 @@ def shape_daily_rollup(rows) -> list[dict]:
     ]
 
 
+def build_daily_scrobbles_sql(
+    form: str = SQL_FORM_NAMED,
+) -> tuple[str, object]:
+    """Build all-time daily play counts in US Eastern time."""
+    params = _Params(form)
+    sql = """
+        SELECT
+            CASE
+                WHEN timestamp >= '2024-03-10T07:00:00+00:00'
+                 AND timestamp <  '2024-11-03T06:00:00+00:00'
+                    THEN date(timestamp, '-4 hours')
+                WHEN timestamp >= '2025-03-09T07:00:00+00:00'
+                 AND timestamp <  '2025-11-02T06:00:00+00:00'
+                    THEN date(timestamp, '-4 hours')
+                WHEN timestamp >= '2026-03-08T07:00:00+00:00'
+                 AND timestamp <  '2026-11-01T06:00:00+00:00'
+                    THEN date(timestamp, '-4 hours')
+                WHEN timestamp >= '2027-03-14T07:00:00+00:00'
+                 AND timestamp <  '2027-11-07T06:00:00+00:00'
+                    THEN date(timestamp, '-4 hours')
+                ELSE date(timestamp, '-5 hours')
+            END AS day,
+            COUNT(*) AS n
+        FROM plays
+        GROUP BY day
+        ORDER BY day
+    """
+    return sql, params.values
+
+
 def build_hour_of_day_sql(
     since: Optional[datetime] = None,
     until: Optional[datetime] = None,

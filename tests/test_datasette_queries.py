@@ -166,9 +166,9 @@ async def _whole_rendered_listing(ds, url) -> str:
 # --------------------------------------------------------------------------
 
 #: The catalog must stay at least this large. A floor rather than an equality
-#: so the pending 3.5/3.6 entries can be added without touching this test,
-#: while a silently emptied catalog still fails.
-CATALOG_FLOOR = 22
+#: lets future entries land without touching this test, while a silently
+#: emptied catalog still fails.
+CATALOG_FLOOR = 23
 
 
 def test_catalog_entries_are_complete_and_uniquely_named():
@@ -221,6 +221,13 @@ def test_definitions_expose_the_stored_query_dict_shape():
         assert definition["title"] == entry.title
         assert definition["description"] == entry.description
         assert definition["sql"].strip()
+
+
+def test_daily_scrobbles_metadata_matches_the_report_contract():
+    entry = next(entry for entry in cat.CATALOG if entry.name == "daily_scrobbles")
+
+    assert entry.title == "Daily scrobbles (US Eastern, DST-aware)"
+    assert entry.description == "Play count per local (US Eastern) day, all time."
 
 
 def test_the_bound_resolver_calls_a_function_the_plugin_registers():
@@ -469,6 +476,7 @@ PARAMETERS_FOR = {
     "track_detail": {"track_id": "t1"},
     "track_plays": {"track_id": "t1"},
     "daily_rollup": {},
+    "daily_scrobbles": {},
     "listening_clock": {},
     "weekday_rollup": {},
     "streaks": {},
@@ -526,6 +534,7 @@ REQUIRED_BUILDERS = {
     domain_queries.build_top_albums_sql,
     domain_queries.build_top_tracks_sql,
     domain_queries.build_plays_with_filters_sql,
+    domain_queries.build_daily_scrobbles_sql,
     # "per-artist, per-album and per-track detail with first and last play"
     domain_queries.build_artist_stats_sql,
     domain_queries.build_album_stats_sql,
@@ -1057,6 +1066,71 @@ async def test_daily_rollup_counts_each_day_separately(
         ("2024-01-02", 1, 1, 1, 1),
         ("2024-01-01", 3, 1, 1, 2),
     ]
+
+
+@pytest.mark.asyncio
+async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
+    registered_plugin, analytics_db
+):
+    """
+    UTC midnight boundaries map to the right Eastern day in both DST seasons.
+
+    Around the spring transition, 04:00 UTC changes from 23:00 EST to 00:00
+    EDT; around the fall transition, 05:00 UTC changes from 23:59 EDT to
+    00:00 EST. Each pair must split across local days.
+    """
+    transitions = [
+        ("2024-03-11T03:59:59+00:00", "t1"),
+        ("2024-03-11T04:00:00+00:00", "t2"),
+        ("2024-11-04T04:59:59+00:00", "t1"),
+        ("2024-11-04T05:00:00+00:00", "t2"),
+        ("2025-03-10T03:59:59+00:00", "t1"),
+        ("2025-03-10T04:00:00+00:00", "t2"),
+        ("2025-11-03T04:59:59+00:00", "t1"),
+        ("2025-11-03T05:00:00+00:00", "t2"),
+        ("2026-03-09T03:59:59+00:00", "t1"),
+        ("2026-03-09T04:00:00+00:00", "t2"),
+        ("2026-11-02T04:59:59+00:00", "t1"),
+        ("2026-11-02T05:00:00+00:00", "t2"),
+        ("2027-03-15T03:59:59+00:00", "t1"),
+        ("2027-03-15T04:00:00+00:00", "t2"),
+        ("2027-11-08T04:59:59+00:00", "t1"),
+        ("2027-11-08T05:00:00+00:00", "t2"),
+    ]
+    db = sqlite_utils.Database(analytics_db)
+    try:
+        db["plays"].insert_all(
+            {"timestamp": timestamp, "track_id": track_id}
+            for timestamp, track_id in transitions
+        )
+    finally:
+        db.close()
+
+    ds = await serve(analytics_db)
+    rows = await run_query(ds, analytics_db.stem, "daily_scrobbles")
+    counts = {row["day"]: row["n"] for row in rows}
+
+    expected_days = (
+        "2024-03-10",
+        "2024-03-11",
+        "2024-11-03",
+        "2024-11-04",
+        "2025-03-09",
+        "2025-03-10",
+        "2025-11-02",
+        "2025-11-03",
+        "2026-03-08",
+        "2026-03-09",
+        "2026-11-01",
+        "2026-11-02",
+        "2027-03-14",
+        "2027-03-15",
+        "2027-11-07",
+        "2027-11-08",
+    )
+    assert {day: counts[day] for day in expected_days} == dict.fromkeys(
+        expected_days, 1
+    )
 
 
 @pytest.mark.asyncio
