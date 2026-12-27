@@ -596,6 +596,83 @@ if (JSON.stringify(requests) !== JSON.stringify([
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_renders_session_explanation_before_play_list(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function renderSessions")
+    end = page.text.index("    async function loadDayDetails", start)
+    renderer = page.text[start:end]
+    script = """
+class FakeNode {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.className = "";
+    this.textContent = "";
+    this.style = {setProperty() {}};
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  querySelectorAll(selector) {
+    const className = selector.startsWith(".") ? selector.slice(1) : null;
+    const found = [];
+    const visit = (node) => {
+      if (className && node.className.split(" ").includes(className)) found.push(node);
+      for (const child of node.children) visit(child);
+    };
+    visit(this);
+    return found;
+  }
+}
+const detailBody = new FakeNode("main");
+const document = {createElement: (tag) => new FakeNode(tag)};
+const element = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const idTrackLabel = (count) => `${count} ID-style ${count === 1 ? "track" : "tracks"}`;
+""" + renderer + """
+const session = {
+  number: 1,
+  start: "2025-06-15T08:00:00Z",
+  end: "2025-06-15T08:10:00Z",
+  play_count: 1,
+  unique_artists: 1,
+  unique_albums: 1,
+  median_gap_minutes: null,
+  high_confidence_mix: false,
+  possible_mix: false,
+  mix_clusters: [],
+  album_clusters: [],
+  mix_signals: [],
+  plays: [{timestamp: "2025-06-15T08:00:00Z", track: "Track", artist: "Artist", album: "Album"}],
+};
+renderSessions({gap_minutes: 30, sessions: [session]});
+const explanations = detailBody.querySelectorAll(".session-explanation");
+const lists = detailBody.querySelectorAll(".play-list");
+if (explanations.length !== 1) throw new Error(`explanations: ${explanations.length}`);
+if (lists.length !== 1) throw new Error(`lists: ${lists.length}`);
+const section = detailBody.children[0].children[0];
+if (section.children.indexOf(explanations[0]) >= section.children.indexOf(lists[0])) {
+  throw new Error("explanation is not before the play list");
+}
+detailBody.replaceChildren();
+renderSessions({gap_minutes: 30, sessions: []});
+if (detailBody.querySelectorAll(".session-explanation").length !== 0) throw new Error("empty response rendered explanation");
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_spa_is_served_from_fastapi(comparison_db):
     response = TestClient(create_app(comparison_db)).get("/")
 
