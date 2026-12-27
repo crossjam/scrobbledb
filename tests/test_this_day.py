@@ -375,6 +375,21 @@ def test_api_rejects_invalid_date(comparison_db):
     assert response.status_code == 422
 
 
+def test_api_rejects_maximum_date_without_server_error(comparison_db):
+    client = TestClient(create_app(comparison_db))
+    params = {"date": "9999-12-31", "timezone": "UTC"}
+
+    comparison_response = client.get("/api/this-day", params=params)
+    detail_response = client.get("/api/day", params=params)
+
+    assert comparison_response.status_code == 422
+    assert detail_response.status_code == 422
+    assert comparison_response.json()["detail"] == (
+        "Date must be earlier than 9999-12-31."
+    )
+    assert detail_response.json()["detail"] == comparison_response.json()["detail"]
+
+
 def test_day_detail_validates_session_gap(comparison_db):
     response = TestClient(create_app(comparison_db)).get(
         "/api/day",

@@ -475,6 +475,11 @@ def create_app(database: str | Path):
                 status_code=422,
                 detail=f"Date must be in year {max(YEARS_TO_COMPARE) + 2} or later.",
             )
+        if day == dt.date.max:
+            raise HTTPException(
+                status_code=422,
+                detail="Date must be earlier than 9999-12-31.",
+            )
         try:
             zone = ZoneInfo(timezone_name)
         except (ValueError, ZoneInfoNotFoundError) as error:
@@ -527,6 +532,11 @@ def create_app(database: str | Path):
             raise HTTPException(
                 status_code=422,
                 detail=f"Date must be in year {max(YEARS_TO_COMPARE) + 2} or later.",
+            )
+        if day == dt.date.max:
+            raise HTTPException(
+                status_code=422,
+                detail="Date must be earlier than 9999-12-31.",
             )
         try:
             zone = ZoneInfo(timezone_name)
