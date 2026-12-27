@@ -21,7 +21,9 @@
     main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
     .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
     header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
-    h1 { margin: 10px 0 8px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
+    h1 { margin: 0 0 6px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
+    .title-block { flex: 1; }
+    .title-copy { text-align: center; }
 
     .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
     .date-controls { display: grid; justify-items: end; gap: 10px; }
@@ -32,6 +34,7 @@
     .date-nav { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
     .date-nav-group { display: flex; gap: 4px; }
     .date-nav button { padding: 7px 9px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--ink); background: #22252d; font: inherit; font-size: .73rem; cursor: pointer; }
+    .date-nav #today-button { border-color: #687c35; color: var(--lime); }
     .date-nav button:hover, .date-nav button:focus-visible { border-color: var(--lime); outline: none; }
     .date-nav button:disabled { opacity: .45; cursor: not-allowed; }
     .rule { height: 1px; background: linear-gradient(90deg, var(--lime), #474957 28%, transparent); opacity: .65; margin: 30px 0 25px; }
@@ -109,6 +112,7 @@
     footer { margin-top: 26px; color: #777983; font-size: .76rem; text-align: center; }
     @media (max-width: 800px) {
       header { align-items: start; flex-direction: column; }
+      .title-block { flex: none; width: 100%; }
       .date-control { width: min(100%, 300px); }
       .date-controls { justify-items: start; width: 100%; }
       .date-nav { justify-content: flex-start; }
@@ -141,8 +145,10 @@
   <main>
     <header>
       <div class="title-block">
-        <div class="eyebrow">A little time travel for your ears</div>
-        <h1>This Day in Scrobbles</h1>
+        <div class="title-copy">
+          <h1>This Day in Scrobbles</h1>
+          <div class="eyebrow">A little time travel for your ears</div>
+        </div>
         <nav class="date-nav" aria-label="Change selected date">
           <div class="date-nav-group" role="group" aria-label="Move by day">
             <button type="button" data-date-unit="day" data-date-offset="-1" aria-label="Previous day">‹ Day</button>
@@ -155,6 +161,9 @@
           <div class="date-nav-group" role="group" aria-label="Move by year">
             <button type="button" data-date-unit="year" data-date-offset="-1" aria-label="Previous year">‹ Year</button>
             <button type="button" data-date-unit="year" data-date-offset="1" aria-label="Next year">Year ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Go to today">
+            <button type="button" id="today-button" aria-label="Jump to today">Today</button>
           </div>
         </nav>
       </div>
@@ -206,6 +215,7 @@
     const detailBody = document.querySelector("#detail-body");
     const detailTitle = document.querySelector("#detail-title");
     const sessionGap = document.querySelector("#session-gap");
+    const todayButton = document.querySelector("#today-button");
     let openDetailDate = null;
     let detailRequestId = 0;
     let summaryRequestId = 0;
@@ -250,7 +260,8 @@
       return shifted > localToday() ? localToday() : shifted;
     }
     function updateDateNavigation() {
-      input.max = localToday();
+      const today = localToday();
+      input.max = today;
       for (const button of document.querySelectorAll("[data-date-unit]")) {
         const shifted = shiftCalendarDate(
           input.value,
@@ -529,6 +540,10 @@
     input.addEventListener("change", () => {
       updateDateNavigation();
       loadDay();
+    });
+    todayButton.addEventListener("click", () => {
+      input.value = localToday();
+      input.dispatchEvent(new Event("change", {bubbles: true}));
     });
     document.querySelectorAll("[data-date-unit]").forEach((button) => {
       button.addEventListener("click", () => {

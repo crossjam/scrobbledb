@@ -394,6 +394,10 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert response.status_code == 200
     assert "<title>This Day in Scrobbles</title>" in response.text
     assert "<h1>This Day in Scrobbles</h1>" in response.text
+    assert response.text.index("<h1>This Day in Scrobbles</h1>") < response.text.index(
+        "A little time travel for your ears"
+    )
+    assert ".title-copy { text-align: center; }" in response.text
     assert (
         "Compare today’s scrobbles with this date in your listening history."
         not in response.text
@@ -413,6 +417,10 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "data-date-unit=\"day\"" in response.text
     assert "data-date-unit=\"month\"" in response.text
     assert "data-date-unit=\"year\"" in response.text
+    assert 'id="today-button"' in response.text
+    assert ".date-nav #today-button" in response.text
+    assert "todayButton.addEventListener(\"click\"" in response.text
+    assert "input.value = localToday();" in response.text
     assert "input.max = localToday()" in response.text
     assert "return shifted > localToday() ? localToday() : shifted" in response.text
     assert "Album runs" in response.text
