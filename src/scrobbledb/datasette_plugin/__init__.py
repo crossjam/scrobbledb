@@ -74,7 +74,7 @@ def asgi_wrapper(datasette):
 @hookimpl
 def top_homepage(datasette, request):
     """Add a direct link to the mounted SPA on Datasette's homepage."""
-    return '<p><a href="/this-day/">This Day in My Scrobbles →</a></p>'
+    return '<p><a href="/this-day/">This Day in Scrobbles →</a></p>'
 
 
 @hookimpl

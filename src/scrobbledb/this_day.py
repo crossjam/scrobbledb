@@ -1,4 +1,4 @@
-"""FastAPI-backed, read-only "This Day in My Scrobbles" web app."""
+"""FastAPI-backed, read-only "This Day in Scrobbles" web app."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ from collections import Counter
 from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
+import re
 import sqlite3
+from statistics import median
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil.tz import resolve_imaginary
@@ -15,6 +17,11 @@ from dateutil.tz import resolve_imaginary
 UTC = dt.timezone.utc
 YEARS_TO_COMPARE = (0, 1, 5, 10)
 REQUIRED_TABLES = {"artists", "albums", "tracks", "plays"}
+MIX_WORDING = re.compile(
+    r"\b(?:dj[\s-]*mix|dj[\s-]*set|essential\s+mix|continuous\s+(?:mix|set)"
+    r"|live\s+mix|boiler\s+room|radio\s+set)\b",
+    re.IGNORECASE,
+)
 
 
 class InvalidScrobbleTimestamp(ValueError):
@@ -55,9 +62,9 @@ def _connect_readonly(database_path: Path) -> sqlite3.Connection:
     )
 
 
-def _summarize_day(
-    conn: sqlite3.Connection, day: dt.date, years_ago: int, zone: ZoneInfo
-) -> dict:
+def _matching_plays(
+    conn: sqlite3.Connection, day: dt.date, zone: ZoneInfo
+) -> list[tuple[dt.datetime, sqlite3.Row]]:
     since, until = _utc_bounds(day, zone)
     start_utc = dt.datetime.fromisoformat(since)
     end_utc = dt.datetime.fromisoformat(until)
@@ -86,12 +93,6 @@ def _summarize_day(
         (candidate_since, candidate_until),
     ).fetchall()
 
-    artist_counts: Counter[str] = Counter()
-    artist_names: dict[str, str] = {}
-    track_counts: Counter[str] = Counter()
-    track_details: dict[str, tuple[str, str, str]] = {}
-    album_ids = set()
-    hours = [0] * 24
     matching_plays = []
     for row in rows:
         try:
@@ -101,7 +102,20 @@ def _summarize_day(
         if start_utc <= instant < end_utc:
             matching_plays.append((instant, row))
 
-    matching_plays.sort(key=lambda item: item[0])
+    matching_plays.sort(key=lambda item: (item[0], item[1]["track_id"]))
+    return matching_plays
+
+
+def _summarize_day(
+    conn: sqlite3.Connection, day: dt.date, years_ago: int, zone: ZoneInfo
+) -> dict:
+    matching_plays = _matching_plays(conn, day, zone)
+    artist_counts: Counter[str] = Counter()
+    artist_names: dict[str, str] = {}
+    track_counts: Counter[str] = Counter()
+    track_details: dict[str, tuple[str, str, str]] = {}
+    album_ids = set()
+    hours = [0] * 24
     for instant, row in matching_plays:
         artist_id, artist = row["artist_id"], row["artist"]
         album_id = row["album_id"]
@@ -147,6 +161,141 @@ def _summarize_day(
     }
 
 
+def _explicit_mix_label(row: sqlite3.Row) -> tuple[str, str] | None:
+    for field, value in (("album", row["album"]), ("track", row["track"])):
+        if value and MIX_WORDING.search(value):
+            return field, value
+    return None
+
+
+def _sessionize_day(
+    matching_plays: list[tuple[dt.datetime, sqlite3.Row]],
+    zone: ZoneInfo,
+    gap_minutes: int,
+) -> list[dict]:
+    """Group a day's plays by inactivity and attach explainable mix clues."""
+    groups: list[list[tuple[dt.datetime, sqlite3.Row]]] = []
+    current: list[tuple[dt.datetime, sqlite3.Row]] = []
+    max_gap = dt.timedelta(minutes=gap_minutes)
+    for play in matching_plays:
+        if current and play[0] - current[-1][0] > max_gap:
+            groups.append(current)
+            current = []
+        current.append(play)
+    if current:
+        groups.append(current)
+
+    sessions = []
+    for number, group in enumerate(groups, start=1):
+        artist_counts = Counter(row["artist_id"] for _, row in group)
+        album_counts = Counter(row["album_id"] for _, row in group)
+        gaps = [
+            (following[0] - previous[0]).total_seconds() / 60
+            for previous, following in zip(group, group[1:])
+        ]
+        short_gap_share = (
+            sum(gap <= 10 for gap in gaps) / len(gaps) if gaps else 0.0
+        )
+        album_share = max(album_counts.values()) / len(group)
+        plays = [
+            {
+                "timestamp": instant.astimezone(zone).isoformat(),
+                "artist": row["artist"],
+                "album": row["album"],
+                "track": row["track"],
+            }
+            for instant, row in group
+        ]
+
+        mix_runs: list[list[tuple[str, str, dt.datetime, dict]]] = []
+        current_run: list[tuple[str, str, dt.datetime, dict]] = []
+        current_key = None
+        for (instant, row), play in zip(group, plays):
+            label = _explicit_mix_label(row)
+            key = (label[0], label[1].casefold()) if label else None
+            if key != current_key:
+                if len(current_run) >= 2:
+                    mix_runs.append(current_run)
+                current_run = []
+                current_key = key
+            if label:
+                current_run.append((label[0], label[1], instant, play))
+        if len(current_run) >= 2:
+            mix_runs.append(current_run)
+        mix_clusters = [
+            {
+                "field": run[0][0],
+                "name": run[0][1],
+                "play_count": len(run),
+                "start": run[0][2].astimezone(zone).isoformat(),
+                "end": run[-1][2].astimezone(zone).isoformat(),
+            }
+            for run in mix_runs
+        ]
+        clustered_labels = {
+            (run[0][0], run[0][1].casefold()) for run in mix_runs
+        }
+
+        signals = []
+        seen_hints = set()
+        for _, row in group:
+            for field, value in (("track", row["track"]), ("album", row["album"])):
+                if value and (field, value.casefold()) in clustered_labels:
+                    continue
+                if (
+                    value
+                    and MIX_WORDING.search(value)
+                    and (field, value) not in seen_hints
+                ):
+                    seen_hints.add((field, value))
+                    signals.append(
+                        {
+                            "kind": "metadata",
+                            "detail": f'{field.title()} metadata: "{value}"',
+                        }
+                    )
+
+        play_count = len(group)
+        artist_count = len(artist_counts)
+        album_count = len(album_counts)
+        if (
+            play_count >= 8
+            and artist_count >= 5
+            and album_count >= 5
+            and artist_count / play_count >= 0.6
+            and album_count / play_count >= 0.6
+            and short_gap_share >= 0.8
+            and album_share <= 0.5
+        ):
+            signals.append(
+                {
+                    "kind": "sequence",
+                    "detail": (
+                        f"{play_count} plays across {artist_count} artists and "
+                        f"{album_count} albums; {short_gap_share:.0%} of gaps "
+                        "are 10 minutes or less"
+                    ),
+                }
+            )
+
+        sessions.append(
+            {
+                "number": number,
+                "start": plays[0]["timestamp"],
+                "end": plays[-1]["timestamp"],
+                "play_count": play_count,
+                "unique_artists": artist_count,
+                "unique_albums": album_count,
+                "median_gap_minutes": round(median(gaps), 1) if gaps else None,
+                "possible_mix": bool(signals or mix_clusters),
+                "mix_signals": signals,
+                "mix_clusters": mix_clusters,
+                "plays": plays,
+            }
+        )
+    return sessions
+
+
 def create_app(database: str | Path):
     """Create a FastAPI application that only reads the selected database."""
     from fastapi import FastAPI, HTTPException, Query
@@ -154,7 +303,7 @@ def create_app(database: str | Path):
 
     database_path = Path(database).expanduser().resolve()
     app = FastAPI(
-        title="This Day in My Scrobbles",
+        title="This Day in Scrobbles",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -215,6 +364,59 @@ def create_app(database: str | Path):
             "selected_date": day.isoformat(),
             "timezone": timezone_name,
             "comparisons": comparisons,
+        }
+
+    @app.get("/api/day")
+    def day_detail(
+        day: dt.date = Query(alias="date"),
+        timezone_name: str = Query(alias="timezone", min_length=1, max_length=64),
+        gap_minutes: int = Query(default=30, ge=5, le=180),
+    ):
+        if day.year <= max(YEARS_TO_COMPARE) + 1:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Date must be in year {max(YEARS_TO_COMPARE) + 2} or later.",
+            )
+        try:
+            zone = ZoneInfo(timezone_name)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise HTTPException(status_code=422, detail="Unknown IANA timezone.") from error
+        if not database_path.is_file():
+            raise HTTPException(status_code=503, detail="Scrobbledb database was not found.")
+
+        try:
+            with closing(_connect_readonly(database_path)) as conn:
+                conn.row_factory = sqlite3.Row
+                existing = {
+                    row["name"]
+                    for row in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    )
+                }
+                missing = REQUIRED_TABLES - existing
+                if missing:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Database is not initialized; missing tables: "
+                        + ", ".join(sorted(missing)),
+                    )
+                plays = _matching_plays(conn, day, zone)
+                sessions = _sessionize_day(plays, zone, gap_minutes)
+        except InvalidScrobbleTimestamp as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Database contains a malformed scrobble timestamp.",
+            ) from error
+        except sqlite3.Error as error:
+            raise HTTPException(
+                status_code=503, detail="Could not read the scrobbledb database."
+            ) from error
+        return {
+            "date": day.isoformat(),
+            "timezone": timezone_name,
+            "gap_minutes": gap_minutes,
+            "play_count": len(plays),
+            "sessions": sessions,
         }
 
     return app

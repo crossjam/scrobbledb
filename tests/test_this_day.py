@@ -1,7 +1,7 @@
-"""Tests for the read-only This Day in My Scrobbles web app."""
+"""Tests for the read-only This Day in Scrobbles web app."""
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -95,6 +95,90 @@ def test_api_summarizes_one_five_and_ten_years_ago_local_days(comparison_db):
     assert comparison_db.read_bytes() == before
 
 
+def test_day_detail_lists_local_scrobbles_and_splits_sessions(comparison_db):
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["play_count"] == 4
+    assert [session["play_count"] for session in data["sessions"]] == [3, 1]
+    assert data["sessions"][0]["plays"][0]["timestamp"].endswith("-07:00")
+    assert data["sessions"][0]["plays"][0]["artist"]
+    assert data["sessions"][0]["plays"][0]["track"]
+    assert data["sessions"][0]["plays"][0]["album"]
+    assert data["sessions"][1]["plays"][0]["timestamp"].startswith(
+        "2025-06-15T23:59:59"
+    )
+
+
+def test_day_detail_flags_named_and_sequence_mix_candidates(comparison_db):
+    with sqlite3.connect(comparison_db) as conn:
+        for group, start, album_template, track_template in (
+            (
+                "named",
+                datetime(2025, 6, 15, 8, tzinfo=timezone.utc),
+                "Essential Mix 2025",
+                "Named track {}",
+            ),
+            (
+                "varied",
+                datetime(2025, 6, 15, 10, tzinfo=timezone.utc),
+                "Album {}",
+                "Varied track {}",
+            ),
+        ):
+            for index in range(10):
+                artist_id = f"{group}-artist-{index}"
+                album_id = f"{group}-album-{index}"
+                track_id = f"{group}-track-{index}"
+                conn.execute(
+                    "INSERT INTO artists (id, name) VALUES (?, ?)",
+                    (artist_id, f"{group} artist {index}"),
+                )
+                conn.execute(
+                    "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
+                    (album_id, album_template.format(index), artist_id),
+                )
+                conn.execute(
+                    "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
+                    (track_id, album_id, track_template.format(index)),
+                )
+                conn.execute(
+                    "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+                    (
+                        (start + timedelta(minutes=4 * index)).isoformat(),
+                        track_id,
+                    ),
+                )
+
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    candidates = [
+        session for session in response.json()["sessions"] if session["possible_mix"]
+    ]
+    assert len(candidates) == 2
+    named, varied = candidates
+    assert named["mix_clusters"][0]["name"] == "Essential Mix 2025"
+    assert named["mix_clusters"][0]["play_count"] == 10
+    assert varied["mix_clusters"] == []
+    assert any(signal["kind"] == "sequence" for signal in varied["mix_signals"])
+
+
 def test_api_reports_malformed_nearby_timestamp_as_service_error(comparison_db):
     with sqlite3.connect(comparison_db) as conn:
         conn.execute(
@@ -102,13 +186,21 @@ def test_api_reports_malformed_nearby_timestamp_as_service_error(comparison_db):
             ("2025-06-15Tnot-a-timestamp", "t1"),
         )
 
-    response = TestClient(create_app(comparison_db)).get(
+    client = TestClient(create_app(comparison_db))
+    params = {"date": "2026-06-15", "timezone": "America/Los_Angeles"}
+    response = client.get(
         "/api/this-day",
-        params={"date": "2026-06-15", "timezone": "America/Los_Angeles"},
+        params=params,
+    )
+    details_response = client.get(
+        "/api/day",
+        params={"date": "2025-06-15", "timezone": "America/Los_Angeles"},
     )
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Database contains a malformed scrobble timestamp."
+    assert details_response.status_code == 503
+    assert details_response.json()["detail"] == response.json()["detail"]
 
 
 def test_database_connection_rejects_writes(comparison_db):
@@ -152,13 +244,35 @@ def test_api_rejects_invalid_date(comparison_db):
     assert response.status_code == 422
 
 
+def test_day_detail_validates_session_gap(comparison_db):
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 181,
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_spa_is_served_from_fastapi(comparison_db):
     response = TestClient(create_app(comparison_db)).get("/")
 
     assert response.status_code == 200
-    assert "This Day in" in response.text
+    assert "<title>This Day in Scrobbles</title>" in response.text
+    assert "<h1>This Day in<br>Scrobbles</h1>" in response.text
+    assert (
+        "Compare today’s scrobbles with this date in your listening history."
+        not in response.text
+    )
     assert 'id="summary-chart"' in response.text
     assert "/this-day/api/this-day?" in response.text
+    assert "/this-day/api/day?" in response.text
+    assert 'id="session-gap"' in response.text
+    assert 'Possible mix / set' in response.text
+    assert "Named mix / set runs" in response.text
 
 
 def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
@@ -173,6 +287,10 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
                 "/this-day/api/this-day",
                 params={"date": "2026-06-15", "timezone": "America/Los_Angeles"},
             )
+            details = client.get(
+                "/this-day/api/day",
+                params={"date": "2025-06-15", "timezone": "America/Los_Angeles"},
+            )
 
         assert homepage.status_code == 200
         assert 'href="/this-day/"' in homepage.text
@@ -182,6 +300,8 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
         assert [
             item["years_ago"] for item in summary.json()["comparisons"]
         ] == [0, 1, 5, 10]
+        assert details.status_code == 200
+        assert details.json()["play_count"] == 4
     finally:
         datasette.close()
 

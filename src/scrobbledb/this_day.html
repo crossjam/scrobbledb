@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101319">
-  <title>This Day in My Scrobbles</title>
+  <title>This Day in Scrobbles</title>
   <style>
     :root {
       color-scheme: dark;
@@ -22,7 +22,7 @@
     .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
     header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
     h1 { margin: 10px 0 8px; max-width: 670px; font-size: clamp(2.4rem, 6vw, 4.8rem); line-height: .99; letter-spacing: -.065em; }
-    .intro { margin: 0; color: var(--muted); font-size: 1.02rem; }
+
     .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
     input[type="date"] {
       width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
@@ -55,6 +55,8 @@
     .count-label { text-align: right; color: var(--muted); font-size: .72rem; margin-top: 5px; }
     .stats { display: flex; gap: 15px; padding: 0 21px 17px; color: var(--muted); font-size: .76rem; }
     .stats strong { color: var(--ink); font-size: .9rem; margin-right: 4px; }
+    .drilldown { margin: 0 21px 17px; padding: 8px 11px; border: 1px solid #555965; border-radius: 9px; color: var(--ink); background: #262a32; font: inherit; font-size: .76rem; cursor: pointer; }
+    .drilldown:hover, .drilldown:focus-visible { border-color: var(--accent); outline: none; }
     .card-body { border-top: 1px solid var(--line); padding: 16px 21px 20px; }
     .subhead { color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .13em; font-weight: 700; margin: 0 0 10px; }
     .top-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .9rem; }
@@ -69,9 +71,53 @@
     .empty { display: grid; min-height: 117px; align-content: center; color: var(--muted); font-size: .88rem; }
     .message { margin: 26px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
     .message[hidden] { display: none; }
+    .details { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #1a1d24e8; }
+    .details[hidden] { display: none; }
+    .detail-heading { display: flex; justify-content: space-between; align-items: start; gap: 18px; margin-bottom: 18px; }
+    .detail-heading p { margin: 7px 0 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+    .detail-controls { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    .detail-controls select, .close-details { padding: 8px 10px; border: 1px solid #4a4c57; border-radius: 9px; color: var(--ink); background: #22252d; font: inherit; }
+    .close-details { cursor: pointer; }
+    .sessions { display: grid; gap: 13px; }
+    .session { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #171a20; }
+    .session-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+    .session-time { font-size: .9rem; font-weight: 700; }
+    .session-meta { color: var(--muted); font-size: .75rem; }
+    .mix-badge { padding: 4px 8px; border: 1px solid #7062a0; border-radius: 99px; color: var(--lavender); font-size: .68rem; font-weight: 700; }
+    .mix-signals { display: grid; gap: 4px; padding: 9px 15px 0; color: #c8baff; font-size: .75rem; }
+    .mix-clusters { display: grid; gap: 7px; padding: 11px 15px 0; }
+    .mix-cluster { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
+    .mix-cluster-name { color: #e0d9ff; font-weight: 650; }
+    .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
+    .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
+    .play-row:last-child { border-bottom: 0; }
+    .play-time { padding-top: 2px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+    .play-track { overflow: hidden; text-overflow: ellipsis; font-size: .86rem; font-weight: 650; }
+    .play-meta { overflow: hidden; margin-top: 3px; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-empty { padding: 18px 0 5px; color: var(--muted); font-size: .88rem; }
     footer { margin-top: 26px; color: #777983; font-size: .76rem; text-align: center; }
-    @media (max-width: 800px) { header { align-items: start; flex-direction: column; } .date-control { width: min(100%, 300px); } .cards { grid-template-columns: 1fr; } .card { display: grid; grid-template-columns: 1fr 1fr; } .card-top { display: block; } .count-wrap { margin-top: 23px; } .count-label { text-align: left; } .stats { grid-column: 1; } .card-body { grid-column: 2; grid-row: 1 / span 2; border-top: 0; border-left: 1px solid var(--line); } }
-    @media (max-width: 520px) { main { width: min(100% - 24px, 440px); padding-top: 35px; } .card { display: block; } .count-wrap { position: absolute; right: 31px; margin-top: 2px; } .card-top { position: relative; min-height: 105px; } .stats { padding-top: 0; } .card-body { grid-column: auto; grid-row: auto; border-top: 1px solid var(--line); border-left: 0; } }
+    @media (max-width: 800px) {
+      header { align-items: start; flex-direction: column; }
+      .date-control { width: min(100%, 300px); }
+      .cards { grid-template-columns: 1fr; }
+      .card { display: grid; grid-template-columns: 1fr 1fr; }
+      .card-top { display: block; grid-column: 1; grid-row: 1; }
+      .count-wrap { margin-top: 23px; }
+      .count-label { text-align: left; }
+      .drilldown { grid-column: 1; grid-row: 2; justify-self: start; }
+      .stats { grid-column: 1; grid-row: 3; }
+      .card-body { grid-column: 2; grid-row: 1 / span 3; border-top: 0; border-left: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      main { width: min(100% - 24px, 440px); padding-top: 35px; }
+      .card { display: block; }
+      .count-wrap { position: absolute; right: 31px; margin-top: 2px; }
+      .card-top { position: relative; min-height: 105px; }
+      .drilldown { margin-top: 0; }
+      .stats { padding-top: 0; }
+      .card-body { border-top: 1px solid var(--line); border-left: 0; }
+    }
+    @media (max-width: 600px) { .details { padding: 15px; } .detail-heading { flex-direction: column; } .detail-controls { flex-wrap: wrap; white-space: normal; } .close-details { align-self: end; } }
     @media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease-out both; } .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; } .card:nth-child(4) { animation-delay: .18s; } @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } } }
   </style>
 </head>
@@ -80,8 +126,7 @@
     <header>
       <div>
         <div class="eyebrow">A little time travel for your ears</div>
-        <h1>This Day in<br>My Scrobbles</h1>
-        <p class="intro">Compare today’s scrobbles with this date in your listening history.</p>
+        <h1>This Day in<br>Scrobbles</h1>
       </div>
       <label class="date-control" for="day">Choose a day
         <input id="day" type="date" autocomplete="off">
@@ -101,6 +146,26 @@
       <div class="chart-grid" id="summary-chart" role="img" aria-label="Scrobble count comparison chart" aria-busy="true"></div>
     </section>
     <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
+    <section class="details" id="day-details" aria-live="polite" aria-busy="false" hidden>
+      <div class="detail-heading">
+        <div>
+          <h2 id="detail-title">Scrobbles</h2>
+          <p>Sessions split after the selected inactivity gap. Mix clues come from DJ/set wording or a long, varied run with short gaps. These are heuristics; scrobbles do not include track duration or mix identifiers.</p>
+        </div>
+        <div class="detail-controls">
+          <label for="session-gap">New session after</label>
+          <select id="session-gap">
+            <option value="15">15 minutes</option>
+            <option value="20">20 minutes</option>
+            <option value="30" selected>30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">60 minutes</option>
+          </select>
+          <button class="close-details" id="close-details" type="button">Close</button>
+        </div>
+      </div>
+      <div class="detail-body" id="detail-body"></div>
+    </section>
     <footer>Dates and listening hours use your browser’s local timezone.</footer>
   </main>
   <script>
@@ -108,6 +173,12 @@
     const cards = document.querySelector("#cards");
     const chart = document.querySelector("#summary-chart");
     const message = document.querySelector("#message");
+    const details = document.querySelector("#day-details");
+    const detailBody = document.querySelector("#detail-body");
+    const detailTitle = document.querySelector("#detail-title");
+    const sessionGap = document.querySelector("#session-gap");
+    let openDetailDate = null;
+    let detailRequestId = 0;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     const localToday = () => {
       const now = new Date();
@@ -159,6 +230,10 @@
       count.append(element("div", "count-label", "scrobbles"));
       top.append(count);
       card.append(top);
+      const drilldown = element("button", "drilldown", `Explore ${item.scrobbles.toLocaleString()} scrobbles`);
+      drilldown.type = "button";
+      drilldown.addEventListener("click", () => loadDayDetails(item.date));
+      card.append(drilldown);
       const stats = element("div", "stats");
       for (const [value, label] of [[item.unique_artists, "artists"], [item.unique_albums, "albums"], [item.unique_tracks, "tracks"]]) {
         const span = document.createElement("span");
@@ -200,9 +275,98 @@
       card.append(body);
       return card;
     }
+    function renderSessions(data) {
+      detailBody.replaceChildren();
+      if (!data.sessions.length) {
+        detailBody.append(element("p", "detail-empty", "No scrobbles found for this day."));
+        return;
+      }
+      const sessionList = element("div", "sessions");
+      const timeFormatter = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+      for (const session of data.sessions) {
+        const section = element("section", "session");
+        const heading = element("div", "session-heading");
+        const start = timeFormatter.format(new Date(session.start));
+        const end = timeFormatter.format(new Date(session.end));
+        heading.append(element("span", "session-time", `Session ${session.number} · ${start}${start === end ? "" : `–${end}`}`));
+        heading.append(element("span", "session-meta", `${session.play_count} ${session.play_count === 1 ? "play" : "plays"} · ${session.unique_artists} artists · ${session.unique_albums} albums`));
+        if (session.median_gap_minutes !== null) {
+          heading.append(element("span", "session-meta", `median gap ${session.median_gap_minutes} min`));
+        }
+        if (session.possible_mix) heading.append(element("span", "mix-badge", "Possible mix / set"));
+        section.append(heading);
+        if (session.mix_clusters.length) {
+          const clusters = element("div", "mix-clusters");
+          clusters.append(element("div", "subhead", "Named mix / set runs"));
+          for (const cluster of session.mix_clusters) {
+            const start = timeFormatter.format(new Date(cluster.start));
+            const end = timeFormatter.format(new Date(cluster.end));
+            const row = element("div", "mix-cluster");
+            row.append(element("span", "mix-cluster-name", cluster.name));
+            row.append(element("span", "", `${cluster.play_count} plays · ${start}–${end}`));
+            clusters.append(row);
+          }
+          section.append(clusters);
+        }
+        if (session.mix_signals.length) {
+          const signals = element("div", "mix-signals");
+          for (const signal of session.mix_signals) {
+            signals.append(element("div", "", `${signal.kind === "metadata" ? "Metadata clue" : "Sequence clue"}: ${signal.detail}`));
+          }
+          section.append(signals);
+        }
+        const list = element("ol", "play-list");
+        for (const play of session.plays) {
+          const item = element("li", "play-row");
+          const time = element("time", "play-time", timeFormatter.format(new Date(play.timestamp)));
+          time.dateTime = play.timestamp;
+          const copy = element("div", "play-copy");
+          copy.append(element("div", "play-track", play.track));
+          copy.append(element("div", "play-meta", `${play.artist} · ${play.album}`));
+          item.append(time, copy);
+          list.append(item);
+        }
+        section.append(list);
+        sessionList.append(section);
+      }
+      detailBody.append(sessionList);
+    }
+    async function loadDayDetails(day) {
+      const requestId = ++detailRequestId;
+      openDetailDate = day;
+      details.hidden = false;
+      details.setAttribute("aria-busy", "true");
+      detailTitle.textContent = `Scrobbles · ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})}`;
+      detailBody.replaceChildren(element("p", "detail-empty", "Loading scrobbles…"));
+      details.scrollIntoView({behavior: "smooth", block: "start"});
+      try {
+        const query = new URLSearchParams({
+          date: day,
+          timezone: zone,
+          gap_minutes: sessionGap.value,
+        });
+        const response = await fetch(`/this-day/api/day?${query}`);
+        if (requestId !== detailRequestId) return;
+        if (!response.ok) {
+          const detail = (await response.json()).detail || "Could not load this day's scrobbles.";
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        if (requestId === detailRequestId) renderSessions(data);
+      } catch (error) {
+        if (requestId === detailRequestId) {
+          detailBody.replaceChildren(element("p", "detail-empty", error.message || "Could not load this day's scrobbles."));
+        }
+      } finally {
+        if (requestId === detailRequestId) details.setAttribute("aria-busy", "false");
+      }
+    }
     async function loadDay() {
       cards.setAttribute("aria-busy", "true");
       chart.setAttribute("aria-busy", "true");
+      details.hidden = true;
+      openDetailDate = null;
+      detailRequestId += 1;
       cards.replaceChildren();
       chart.replaceChildren();
       message.hidden = true;
@@ -229,6 +393,14 @@
       }
     }
     input.addEventListener("change", loadDay);
+    sessionGap.addEventListener("change", () => {
+      if (openDetailDate) loadDayDetails(openDetailDate);
+    });
+    document.querySelector("#close-details").addEventListener("click", () => {
+      details.hidden = true;
+      openDetailDate = null;
+      detailRequestId += 1;
+    });
     loadDay();
   </script>
 </body>

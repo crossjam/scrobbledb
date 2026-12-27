@@ -190,7 +190,7 @@ def announce(host: str, port: int) -> None:
     """Print where the web UI, This Day SPA, and MCP endpoint can be reached."""
     base = f"http://{display_host(host)}:{port}"
     click.echo(f"Serving scrobbledb at {base}/")
-    click.echo(f"This Day in My Scrobbles at {base}/this-day/")
+    click.echo(f"This Day in Scrobbles at {base}/this-day/")
     if mcp_available():
         click.echo(f"MCP endpoint at {base}/-/mcp")
     else:
@@ -234,7 +234,7 @@ def serve(ctx, database, host, port):
     Browse and query your scrobbles in a web browser.
 
     Starts a read-only Datasette web server over the database, with
-    scrobbledb's stored queries, the This Day in My Scrobbles SPA, and an MCP
+    scrobbledb's stored queries, the This Day in Scrobbles SPA, and an MCP
     endpoint for AI assistants.
     The server runs in the foreground until interrupted with Ctrl+C.
 
