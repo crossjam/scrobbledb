@@ -793,6 +793,25 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
                 "/this-day/api/day",
                 params={"date": "9999-12-31", "timezone": "UTC"},
             )
+            near_maximum_dates = [
+                ("9999-12-30", "UTC"),
+                ("9999-12-30", "Etc/GMT+12"),
+                ("9999-12-29", "Etc/GMT+12"),
+                ("9999-12-30", "Pacific/Kiritimati"),
+            ]
+            near_maximum_responses = [
+                (
+                    client.get(
+                        "/this-day/api/this-day",
+                        params={"date": day, "timezone": timezone_name},
+                    ),
+                    client.get(
+                        "/this-day/api/day",
+                        params={"date": day, "timezone": timezone_name},
+                    ),
+                )
+                for day, timezone_name in near_maximum_dates
+            ]
 
         assert homepage.status_code == 200
         assert 'href="/this-day/"' in homepage.text
@@ -810,6 +829,11 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
             "Date must be earlier than 9999-12-31."
         )
         assert maximum_date_detail.json()["detail"] == maximum_date.json()["detail"]
+        assert all(
+            response.status_code == 200
+            for responses in near_maximum_responses
+            for response in responses
+        )
     finally:
         datasette.close()
 
