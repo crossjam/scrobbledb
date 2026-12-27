@@ -23,6 +23,7 @@ from datasette.tokens import TokenInvalid
 from datasette.utils import await_me_maybe
 from datasette.utils.asgi import Request, asgi_send
 
+from scrobbledb.datasette_plugin.config import MCP_PUBLIC_ACTOR_ID
 from scrobbledb.datasette_plugin.functions import register_sql_functions
 from scrobbledb.datasette_plugin.queries import startup
 from scrobbledb.datasette_plugin.readonly import (
@@ -173,9 +174,13 @@ class ThisDayASGIRouter:
 
 @hookimpl
 def actor_from_request(datasette, request):
-    """Turn the trusted exe.dev proxy identity into a Datasette actor."""
+    """Scope arbitrary SQL permission to MCP; otherwise use proxy identity."""
+    mcp_path = datasette.urls.path("/-/mcp").rstrip("/")
+    if request.path.rstrip("/") == mcp_path:
+        return {"id": MCP_PUBLIC_ACTOR_ID}
+
     user_id = request.headers.get("X-ExeDev-UserID")
-    if not user_id:
+    if not user_id or user_id == MCP_PUBLIC_ACTOR_ID:
         return None
     actor = {"id": user_id}
     email = request.headers.get("X-ExeDev-Email")

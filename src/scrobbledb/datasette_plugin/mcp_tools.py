@@ -19,19 +19,21 @@ read-only; these tools run it through `Database.execute()` instead.
 
 That call performs no permission check of its own, so the check is explicit and
 comes first in every tool (design D11): the caller must be able to view the
-database and to execute SQL against it, and nothing reads the database before
-both are settled.
+database. MCP statements are generated only by the bounded domain-query
+builders; arbitrary SQL remains a separate permission available only to
+requests on the MCP route.
 
 Authorization API, confirmed against the installed Datasette 1.0a39
 --------------------------------------------------------------------
 
-    await datasette.allowed(action="execute-sql",
+    await datasette.allowed(action="view-database",
                             resource=DatabaseResource(name),
                             actor=actor)
 
 with `DatabaseResource` from `datasette.resources`, keyword-only, returning a
-bool. `datasette-mcp` 0.2 uses the same call; this module makes its own rather
-than importing that package's private helpers.
+bool. The generic `execute_sql` MCP tool uses the separate `execute-sql`
+permission; `scrobbledb serve` grants that only to the synthetic actor assigned
+to requests on the MCP route.
 """
 
 import sqlite3
@@ -181,12 +183,12 @@ def _unavailable(name: str) -> ToolError:
 
 async def _authorized_database(datasette, ctx: Context, database: str):
     """
-    The scrobbledb `Database` to query, once the caller is allowed to query it.
+    The visible scrobbledb `Database` to query.
 
-    Every tool calls this before it builds a statement. Both permissions are
-    settled for every candidate before any database is read; the schema check
-    that picks the scrobbledb one among the permitted databases is the first
-    read, and it never touches a database the caller may not query.
+    Every tool calls this before it builds a statement. Visibility is settled
+    for every candidate before any database is read; the schema check that picks
+    the scrobbledb one among visible databases is the first read. Curated tools
+    do not need the general-purpose execute-sql permission.
 
     A server can carry more than the scrobbledb database (Datasette adds an
     empty `_memory` one when it is started without files), so with no
@@ -200,7 +202,7 @@ async def _authorized_database(datasette, ctx: Context, database: str):
     if database and database not in visible:
         raise _unavailable(database)
 
-    permitted, denied = [], []
+    permitted = []
     for name in [database] if database else visible:
         resource = DatabaseResource(name)
         if not await datasette.allowed(
@@ -209,33 +211,15 @@ async def _authorized_database(datasette, ctx: Context, database: str):
             if database:
                 raise _unavailable(name)
             continue
-        if await datasette.allowed(
-            action="execute-sql", resource=resource, actor=actor
-        ):
-            permitted.append(name)
-        else:
-            denied.append(name)
+        permitted.append(name)
 
     if not permitted:
-        if denied:
-            raise ToolError(
-                "You do not have permission to execute SQL against database "
-                f"{denied[0]!r}."
-            )
-        raise ToolError("This server has no database to query.")
+        raise ToolError("This server has no database available to view.")
 
     scrobbledbs = [
         name for name in permitted if await is_scrobbledb(datasette.get_database(name))
     ]
     if not scrobbledbs:
-        if denied:
-            # Whether a database the caller may not query is the scrobbledb one
-            # cannot be learned without reading it, so say what is known: they
-            # were refused, and nothing else qualified.
-            raise ToolError(
-                "You do not have permission to execute SQL against database "
-                f"{denied[0]!r}."
-            )
         raise ToolError(
             "No scrobbledb database is available: it needs the artists, albums, "
             f"tracks and plays tables. Checked: {', '.join(sorted(permitted))}."

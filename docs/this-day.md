@@ -25,13 +25,12 @@ header. This reports identity only and does not configure permissions for
 other Datasette routes. Trust these headers only when traffic reaches the app
 through the exe.dev proxy.
 
-For owner-only Datasette access behind exe.dev, set
-`SCROBBLEDB_EXEDEV_USER_ID` to the exact user ID shown by whoami. The server
-then maps the proxy identity to a Datasette actor and restricts instance,
-database, table, stored-query, database-download, and SQL access to that ID.
-Keep the value in the service environment rather than committing a personal
-ID to the repository. If unset, the packaged Datasette defaults apply, so
-keep the proxy private. The existing read-only safeguards still disable raw
-`.db` downloads for this serving path; this setting does not enable them.
+Datasette browsing is anonymous and read-only. Its normal SQL endpoint is
+blocked, while the unauthenticated MCP endpoint remains available to trusted
+clients such as Hermes on the tailnet. MCP's SQL tool is limited to read-only
+statements; keep the endpoint behind the tailnet or another trusted network.
+The exe.dev proxy may still require visitors to sign in before they can reach
+the app. Raw `.db` downloads remain disabled by the existing read-only
+safeguards.
 
 See the [serve guide](commands/serve.md) for installation, the MCP endpoint, and server security.

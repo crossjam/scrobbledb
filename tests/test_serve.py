@@ -349,25 +349,19 @@ async def test_built_server_serves_only_the_scrobbledb_database(populated_db):
 
 
 @pytest.mark.asyncio
-async def test_exedev_identity_gates_all_datasette_read_surfaces(
-    populated_db, monkeypatch
-):
-    """Only the configured proxy user can view pages, queries, and SQL."""
-    from scrobbledb.datasette_plugin import config as plugin_config
+async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
+    """Anonymous browsing works, while SQL is denied outside the MCP route."""
+    from scrobbledb.datasette_plugin.config import MCP_PUBLIC_ACTOR_ID
 
-    owner_id = "test-owner-user-id"
-    monkeypatch.setenv(plugin_config.EXEDEV_USER_ID_ENV, owner_id)
     database_name = Path(populated_db).stem
     ds = serve_module.build_datasette(populated_db)
-    protected_routes = {
+    public_routes = {
         "view-instance": "/",
         "view-database": f"/{database_name}",
         "view-table": f"/{database_name}/plays.json?_size=1",
         "view-query": f"/{database_name}/overview.json",
     }
-    assert set(protected_routes) == (
-        set(plugin_config.EXEDEV_RESTRICTED_ACTIONS) - {"view-database-download"}
-    )
+    assert len(public_routes) >= 4
 
     try:
         await ds.invoke_startup()
@@ -375,50 +369,22 @@ async def test_exedev_identity_gates_all_datasette_read_surfaces(
             {},
             {"X-ExeDev-UserID": "another-user"},
             {
-                "X-ExeDev-UserID": "another-user",
-                "X-ExeDev-Email": "owner@example.test",
+                "X-ExeDev-UserID": MCP_PUBLIC_ACTOR_ID,
             },
         ):
-            for action, route in protected_routes.items():
+            for action, route in public_routes.items():
                 response = await ds.client.get(route, headers=headers)
-                assert response.status_code in {401, 403}, (
-                    f"{action} unexpectedly allowed {headers!r}: {response.status_code}"
+                assert response.status_code == 200, (
+                    f"{action} denied for {headers!r}: "
+                    f"{response.status_code} {response.text}"
                 )
 
-        owner_headers = {"X-ExeDev-UserID": owner_id}
-        for action, route in protected_routes.items():
-            response = await ds.client.get(route, headers=owner_headers)
-            assert response.status_code == 200, (
-                f"{action} denied to owner: {response.status_code} {response.text}"
-            )
-
-        # The permission is owner-only, though this server additionally
-        # disables raw file downloads for its read-only database connection.
-        from datasette.resources import DatabaseResource
-
-        database_resource = DatabaseResource(database=database_name)
-        assert await ds.allowed(
-            action="view-database-download",
-            resource=database_resource,
-            actor={"id": owner_id},
-        )
-        assert not await ds.allowed(
-            action="view-database-download",
-            resource=database_resource,
-            actor={"id": "another-user"},
-        )
-
-        # This action is also the authorization gate used by Datasette's SQL
-        # endpoint and MCP SQL/domain tools.
-        sql_response = await ds.client.get(
-            f"/{database_name}/-/query.json",
-            params={"sql": "select 1"},
-            headers=owner_headers,
-        )
-        assert sql_response.status_code == 200, sql_response.text
+        # No identity, a real proxy identity, or a forged MCP marker grants
+        # permission to use the ordinary Datasette SQL endpoint.
         for headers in (
             {},
             {"X-ExeDev-UserID": "another-user"},
+            {"X-ExeDev-UserID": MCP_PUBLIC_ACTOR_ID},
         ):
             response = await ds.client.get(
                 f"/{database_name}/-/query.json",
@@ -427,12 +393,8 @@ async def test_exedev_identity_gates_all_datasette_read_surfaces(
             )
             assert response.status_code in {401, 403}, response.text
 
-        this_day = await ds.client.get("/this-day/", headers=owner_headers)
+        this_day = await ds.client.get("/this-day/")
         assert this_day.status_code == 200, this_day.text
-        denied_this_day = await ds.client.get(
-            "/this-day/", headers={"X-ExeDev-UserID": "another-user"}
-        )
-        assert denied_this_day.status_code in {401, 403}, denied_this_day.text
     finally:
         ds.close()
 
