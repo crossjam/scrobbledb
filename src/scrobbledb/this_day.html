@@ -224,32 +224,39 @@
       });
     }
     let openDetailDate = null;
-    let detailRequestId = 0;
-    function createDayLoader(request) {
+    const detailRequestState = {id: 0};
+    function createDayLoader(request, detailState = typeof detailRequestState !== "undefined" ? detailRequestState : {id: 0}) {
       let requestId = 0;
-      let detailRequestId = 0;
       return async function loadDay(selected, gap, handlers) {
         const currentRequestId = ++requestId;
-        detailRequestId += 1;
+        detailState.id += 1;
         handlers.start();
+        let detailStarted = false;
+        let detailDate = null;
+        let currentDetailRequestId = null;
         try {
           const data = await request("this-day", {date: selected, timezone: zone});
           if (currentRequestId !== requestId) return;
           handlers.summary(data);
           const currentDay = data.comparisons.find((item) => item.years_ago === 0);
           if (!currentDay) return;
-          const currentDetailRequestId = ++detailRequestId;
+          currentDetailRequestId = ++detailState.id;
+          detailStarted = true;
+          detailDate = currentDay.date;
           handlers.detailStart(currentDay.date);
           const detailsData = await request("day", {
             date: currentDay.date,
             timezone: zone,
             gap_minutes: gap,
           });
-          if (currentRequestId === requestId && currentDetailRequestId === detailRequestId) {
+          if (currentRequestId === requestId && currentDetailRequestId === detailState.id) {
             handlers.details(detailsData, currentDay.date);
           }
         } catch (error) {
-          if (currentRequestId === requestId) handlers.error(error);
+          if (currentRequestId === requestId) {
+            if (detailStarted && currentDetailRequestId === detailState.id) handlers.detailError(error, detailDate);
+            else if (!detailStarted) handlers.error(error);
+          }
         } finally {
           if (currentRequestId === requestId) handlers.complete();
         }
@@ -511,7 +518,7 @@
       detailBody.append(sessionList);
     }
     async function loadDayDetails(day, shouldScroll = true) {
-      const requestId = ++detailRequestId;
+      const requestId = ++detailRequestState.id;
       openDetailDate = day;
       details.hidden = false;
       details.setAttribute("aria-busy", "true");
@@ -566,7 +573,7 @@
           chart.setAttribute("aria-busy", "true");
           details.hidden = true;
           openDetailDate = null;
-          detailRequestId += 1;
+          detailRequestState.id += 1;
         },
         summary: (data) => {
           renderCountChart(data.comparisons, selected);
@@ -587,6 +594,10 @@
         error: (error) => {
           message.textContent = error.message || "Could not load scrobble history.";
           message.hidden = false;
+        },
+        detailError: (error, day) => {
+          if (openDetailDate !== day) return;
+          detailBody.replaceChildren(element("p", "detail-empty", error.message || "Could not load this day's scrobbles."));
           details.setAttribute("aria-busy", "false");
         },
         complete: () => {
@@ -615,7 +626,7 @@
     document.querySelector("#close-details").addEventListener("click", () => {
       details.hidden = true;
       openDetailDate = null;
-      detailRequestId += 1;
+      detailRequestState.id += 1;
     });
     loadDay();
   </script>

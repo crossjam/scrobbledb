@@ -578,6 +578,57 @@ if (JSON.stringify(details) !== JSON.stringify(["2026-06-16"])) throw new Error(
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_detail_failures_and_manual_requests_ignore_automatic_response(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function createDayLoader")
+    end = page.text.index("    const zone =", start)
+    loader = page.text[start:end]
+    script = f"""
+const zone = "UTC";
+{loader}
+const detailState = {{id: 0}};
+const pending = new Map();
+function request(path, params) {{
+  const key = `${{path}}:${{params.date}}:${{pending.size}}`;
+  return new Promise((resolve, reject) => pending.set(key, {{resolve, reject}}));
+}}
+const events = [];
+const handlers = {{
+  start() {{}},
+  summary() {{}},
+  detailStart() {{}},
+  details() {{ events.push("details"); }},
+  detailError(error) {{ events.push(`error:${{error.message}}`); }},
+  error(error) {{ throw error; }},
+  complete() {{}},
+}};
+const load = createDayLoader(request, detailState);
+const automatic = load("2026-06-15", "30", handlers);
+pending.get("this-day:2026-06-15:0").resolve({{comparisons: [{{years_ago: 0, date: "2026-06-15"}}]}});
+await Promise.resolve();
+const oldDetail = pending.get("day:2026-06-15:1");
+detailState.id += 1;
+oldDetail.resolve({{selected: "old"}});
+await automatic;
+if (events.length) throw new Error(JSON.stringify(events));
+const failing = load("2026-06-16", "30", handlers);
+pending.get("this-day:2026-06-16:2").resolve({{comparisons: [{{years_ago: 0, date: "2026-06-16"}}]}});
+await Promise.resolve();
+pending.get("day:2026-06-16:3").reject(new Error("detail unavailable"));
+await failing;
+if (JSON.stringify(events) !== JSON.stringify(["error:detail unavailable"])) throw new Error(JSON.stringify(events));
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_spa_today_button_selects_today_and_reloads(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200
