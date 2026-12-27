@@ -24,6 +24,7 @@ manager, the real hook, the real HTTP surface:
 import inspect
 import re
 import sqlite3
+from datetime import date, timedelta
 from html import unescape
 from urllib.parse import urljoin, urlsplit
 
@@ -33,7 +34,7 @@ import sqlite_utils
 pytest.importorskip("datasette")
 pytest.importorskip("pytest_asyncio")
 
-from scrobbledb import domain_queries, lastfm  # noqa: E402
+from scrobbledb import domain_queries, lastfm, serve as serve_module  # noqa: E402
 from scrobbledb.datasette_plugin import functions as fns  # noqa: E402
 from scrobbledb.datasette_plugin import queries as cat  # noqa: E402
 from scrobbledb.domain_queries import VARIOUS_ARTISTS  # noqa: E402
@@ -1131,6 +1132,39 @@ async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
     assert {day: counts[day] for day in expected_days} == dict.fromkeys(
         expected_days, 1
     )
+
+
+@pytest.mark.asyncio
+async def test_daily_scrobbles_report_is_not_truncated_at_the_default_row_cap(
+    registered_plugin, analytics_db
+):
+    """The report response includes every active day after the first 1000."""
+    first_day = date(2000, 1, 1)
+    db = sqlite_utils.Database(analytics_db)
+    try:
+        db["plays"].insert_all(
+            {
+                "timestamp": (
+                    f"{first_day + timedelta(days=offset)}T12:00:00+00:00"
+                ),
+                "track_id": "t1",
+            }
+            for offset in range(1001)
+        )
+    finally:
+        db.close()
+
+    ds = serve_module.build_datasette(analytics_db)
+    await ds.invoke_startup()
+    try:
+        rows = await run_query(
+            ds, analytics_db.stem, "daily_scrobbles"
+        )
+    finally:
+        ds.close()
+
+    # 1001 new days plus the fixture's four distinct days; none overlap.
+    assert len(rows) == 1005
 
 
 @pytest.mark.asyncio

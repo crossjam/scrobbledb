@@ -9,6 +9,9 @@
 # `$DATABASE` is substituted with the served database's registered name when
 # this file is loaded -- see `config.py`.
 settings:
+  # The daily report query returns one row per active day across the full
+  # listening history. The default 1000-row cap would silently truncate it.
+  max_returned_rows: 10000
   # Datasette's default is 1000ms, and the queries here do not fit inside it.
   #
   # Measured against the live 56,388-play database with no analytics indexes,
