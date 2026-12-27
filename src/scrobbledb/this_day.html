@@ -80,7 +80,6 @@
     .details { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #1a1d24e8; }
     .details[hidden] { display: none; }
     .detail-heading { display: flex; justify-content: space-between; align-items: start; gap: 18px; margin-bottom: 18px; }
-    .detail-heading p { margin: 7px 0 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
     .detail-controls { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
     .detail-controls select, .close-details { padding: 8px 10px; border: 1px solid #4a4c57; border-radius: 9px; color: var(--ink); background: #22252d; font: inherit; }
     .close-details { cursor: pointer; }
@@ -99,6 +98,7 @@
     .album-cluster-name { color: var(--ink); font-weight: 650; }
     .album-complete-badge { padding: 4px 8px; border: 1px solid #687c35; border-radius: 99px; color: var(--lime); font-size: .68rem; font-weight: 700; }
     .id-clue { color: #c8baff; font-size: .72rem; }
+    .session-explanation { margin: 0; padding: 11px 15px 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
     .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
     .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
     .play-row:last-child { border-bottom: 0; }
@@ -180,10 +180,7 @@
     <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
     <section class="details" id="day-details" aria-live="polite" aria-busy="false" hidden>
       <div class="detail-heading">
-        <div>
-          <h2 id="detail-title">Scrobbles</h2>
-          <p>Sessions split after the selected inactivity gap. Explicit DJ/set wording, multiple ID-style tracks, or one ID in a long, varied, fast cluster raise mix confidence; an isolated ID is only a clue. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.</p>
-        </div>
+        <h2 id="detail-title">Scrobbles</h2>
         <div class="detail-controls">
           <label for="session-gap">New session after</label>
           <select id="session-gap">
@@ -363,6 +360,7 @@
       }
       const sessionList = element("div", "sessions");
       const timeFormatter = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+      let explanationAdded = false;
       for (const session of data.sessions) {
         const section = element("section", "session");
         const heading = element("div", "session-heading");
@@ -429,6 +427,17 @@
             signals.append(element("div", "", `${signal.kind === "metadata" ? "Metadata clue" : "Sequence clue"}: ${signal.detail}`));
           }
           section.append(signals);
+        }
+        if (!explanationAdded) {
+          const gapDescription = Number.isInteger(data.gap_minutes)
+            ? `${data.gap_minutes}-minute inactivity gap`
+            : "selected inactivity gap";
+          section.append(element(
+            "p",
+            "session-explanation",
+            `Sessions split after the ${gapDescription}. Explicit DJ/set wording, multiple ID-style tracks, or one ID in a long, varied, fast cluster raise mix confidence; an isolated ID is only a clue. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.`,
+          ));
+          explanationAdded = true;
         }
         const list = element("ol", "play-list");
         for (const play of session.plays) {

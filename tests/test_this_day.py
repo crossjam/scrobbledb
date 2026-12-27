@@ -402,6 +402,11 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/this-day?" in response.text
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
+    assert "<p>Sessions split after" not in response.text
+    assert "Sessions split after the ${gapDescription}" in response.text
+    assert response.text.index('"session-explanation",') < response.text.index(
+        'const list = element("ol", "play-list")'
+    )
     assert 'Possible mix / set' in response.text
     assert "DJ mix / set clusters" in response.text
     assert "Likely DJ mix / set · high confidence" in response.text
