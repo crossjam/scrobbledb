@@ -175,8 +175,80 @@ def test_day_detail_flags_named_and_sequence_mix_candidates(comparison_db):
     named, varied = candidates
     assert named["mix_clusters"][0]["name"] == "Essential Mix 2025"
     assert named["mix_clusters"][0]["play_count"] == 10
+    assert named["mix_clusters"][0]["known_track_count"] == 10
+    assert named["mix_clusters"][0]["possible_complete_album"] is True
     assert varied["mix_clusters"] == []
     assert any(signal["kind"] == "sequence" for signal in varied["mix_signals"])
+
+
+def test_day_detail_groups_album_runs_and_flags_local_completeness(comparison_db):
+    with sqlite3.connect(comparison_db) as conn:
+        for title, prefix, start, played_count in (
+            (
+                "Complete Test Album",
+                "complete",
+                datetime(2025, 6, 15, 8, tzinfo=timezone.utc),
+                4,
+            ),
+            (
+                "Partial Test Album",
+                "partial",
+                datetime(2025, 6, 15, 10, tzinfo=timezone.utc),
+                3,
+            ),
+        ):
+            artist_id = f"{prefix}-artist"
+            album_id = f"{prefix}-album"
+            conn.execute(
+                "INSERT INTO artists (id, name) VALUES (?, ?)",
+                (artist_id, f"{prefix} artist"),
+            )
+            conn.execute(
+                "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
+                (album_id, title, artist_id),
+            )
+            for index in range(4):
+                track_id = f"{prefix}-track-{index}"
+                conn.execute(
+                    "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
+                    (track_id, album_id, f"{prefix} track {index}"),
+                )
+                if index < played_count:
+                    conn.execute(
+                        "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+                        (
+                            (start + timedelta(minutes=5 * index)).isoformat(),
+                            track_id,
+                        ),
+                    )
+
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    clusters = [
+        cluster
+        for session in response.json()["sessions"]
+        for cluster in session["album_clusters"]
+    ]
+    complete = next(
+        cluster for cluster in clusters if cluster["name"] == "Complete Test Album"
+    )
+    partial = next(
+        cluster for cluster in clusters if cluster["name"] == "Partial Test Album"
+    )
+    assert complete["play_count"] == complete["unique_tracks"] == 4
+    assert complete["known_track_count"] == 4
+    assert complete["possible_complete_album"] is True
+    assert partial["unique_tracks"] == 3
+    assert partial["known_track_count"] == 4
+    assert partial["possible_complete_album"] is False
 
 
 def test_api_reports_malformed_nearby_timestamp_as_service_error(comparison_db):
@@ -273,6 +345,14 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert 'id="session-gap"' in response.text
     assert 'Possible mix / set' in response.text
     assert "Named mix / set runs" in response.text
+    assert "data-date-unit=\"day\"" in response.text
+    assert "data-date-unit=\"month\"" in response.text
+    assert "data-date-unit=\"year\"" in response.text
+    assert "input.max = localToday()" in response.text
+    assert "return shifted > localToday() ? localToday() : shifted" in response.text
+    assert "Album runs" in response.text
+    assert "Possible complete album play" in response.text
+    assert "not a verified release tracklist" in response.text
     assert "loadDayDetails(currentDay.date, false)" in response.text
 
 

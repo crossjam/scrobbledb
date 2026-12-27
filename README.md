@@ -56,7 +56,7 @@ Open `http://127.0.0.1:8001/` for the read-only Datasette UI and `http://127.0.0
 
 ### This Day in Scrobbles
 
-Compare today's scrobble count with the same calendar date from one, five, and ten years ago at `/this-day/` on the `serve` app's existing origin and port. The FastAPI-powered SPA includes a four-date count chart and listening summaries, plus click-through scrobble lists grouped into sessions with heuristic DJ-mix clues. It uses your browser's timezone for calendar-day boundaries. See the [This Day guide](docs/this-day.md).
+Compare today's scrobble count with the same calendar date from one, five, and ten years ago at `/this-day/` on the `serve` app's existing origin and port. The FastAPI-powered SPA includes a four-date count chart, day/month/year navigation, and chronological scrobble lists grouped into sessions and album runs, with cautious local-track completeness and heuristic DJ-mix clues. It uses your browser's timezone for calendar-day boundaries. See the [This Day guide](docs/this-day.md).
 
 ## Export your data
 

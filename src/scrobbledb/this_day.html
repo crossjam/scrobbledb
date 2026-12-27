@@ -24,10 +24,16 @@
     h1 { margin: 10px 0 8px; max-width: 670px; font-size: clamp(2.4rem, 6vw, 4.8rem); line-height: .99; letter-spacing: -.065em; }
 
     .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
+    .date-controls { display: grid; justify-items: end; gap: 10px; }
     input[type="date"] {
       width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
       color: var(--ink); background: #1a1d24; font: inherit; color-scheme: dark;
     }
+    .date-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .date-nav-group { display: flex; gap: 4px; }
+    .date-nav button { padding: 7px 9px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--ink); background: #22252d; font: inherit; font-size: .73rem; cursor: pointer; }
+    .date-nav button:hover, .date-nav button:focus-visible { border-color: var(--lime); outline: none; }
+    .date-nav button:disabled { opacity: .45; cursor: not-allowed; }
     .rule { height: 1px; background: linear-gradient(90deg, var(--lime), #474957 28%, transparent); opacity: .65; margin: 30px 0 25px; }
     .section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 17px; }
     h2 { margin: 0; font-size: 1.08rem; letter-spacing: -.02em; }
@@ -88,6 +94,10 @@
     .mix-clusters { display: grid; gap: 7px; padding: 11px 15px 0; }
     .mix-cluster { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
     .mix-cluster-name { color: #e0d9ff; font-weight: 650; }
+    .album-clusters { display: grid; gap: 7px; padding: 11px 15px 0; }
+    .album-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
+    .album-cluster-name { color: var(--ink); font-weight: 650; }
+    .album-complete-badge { padding: 4px 8px; border: 1px solid #687c35; border-radius: 99px; color: var(--lime); font-size: .68rem; font-weight: 700; }
     .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
     .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
     .play-row:last-child { border-bottom: 0; }
@@ -99,6 +109,8 @@
     @media (max-width: 800px) {
       header { align-items: start; flex-direction: column; }
       .date-control { width: min(100%, 300px); }
+      .date-controls { justify-items: start; width: 100%; }
+      .date-nav { justify-content: flex-start; }
       .cards { grid-template-columns: 1fr; }
       .card { display: grid; grid-template-columns: 1fr 1fr; }
       .card-top { display: block; grid-column: 1; grid-row: 1; }
@@ -116,6 +128,9 @@
       .drilldown { margin-top: 0; }
       .stats { padding-top: 0; }
       .card-body { border-top: 1px solid var(--line); border-left: 0; }
+      .date-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+      .date-nav-group { min-width: 0; }
+      .date-nav button { flex: 1; padding-inline: 5px; font-size: .68rem; }
     }
     @media (max-width: 600px) { .details { padding: 15px; } .detail-heading { flex-direction: column; } .detail-controls { flex-wrap: wrap; white-space: normal; } .close-details { align-self: end; } }
     @media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease-out both; } .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; } .card:nth-child(4) { animation-delay: .18s; } @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } } }
@@ -128,9 +143,25 @@
         <div class="eyebrow">A little time travel for your ears</div>
         <h1>This Day in<br>Scrobbles</h1>
       </div>
-      <label class="date-control" for="day">Choose a day
-        <input id="day" type="date" autocomplete="off">
-      </label>
+      <div class="date-controls">
+        <label class="date-control" for="day">Choose a day
+        <input id="day" type="date" min="0012-01-01" autocomplete="off">
+        </label>
+        <nav class="date-nav" aria-label="Change selected date">
+          <div class="date-nav-group" role="group" aria-label="Move by day">
+            <button type="button" data-date-unit="day" data-date-offset="-1" aria-label="Previous day">‹ Day</button>
+            <button type="button" data-date-unit="day" data-date-offset="1" aria-label="Next day">Day ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Move by month">
+            <button type="button" data-date-unit="month" data-date-offset="-1" aria-label="Previous month">‹ Month</button>
+            <button type="button" data-date-unit="month" data-date-offset="1" aria-label="Next month">Month ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Move by year">
+            <button type="button" data-date-unit="year" data-date-offset="-1" aria-label="Previous year">‹ Year</button>
+            <button type="button" data-date-unit="year" data-date-offset="1" aria-label="Next year">Year ›</button>
+          </div>
+        </nav>
+      </div>
     </header>
     <div class="rule"></div>
     <div class="section-title">
@@ -150,7 +181,7 @@
       <div class="detail-heading">
         <div>
           <h2 id="detail-title">Scrobbles</h2>
-          <p>Sessions split after the selected inactivity gap. Mix clues come from DJ/set wording or a long, varied run with short gaps. These are heuristics; scrobbles do not include track duration or mix identifiers.</p>
+          <p>Sessions split after the selected inactivity gap. Mix clues come from DJ/set wording or a long, varied run with short gaps. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.</p>
         </div>
         <div class="detail-controls">
           <label for="session-gap">New session after</label>
@@ -181,11 +212,57 @@
     let detailRequestId = 0;
     let summaryRequestId = 0;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const minSupportedDate = "0012-01-01";
     const localToday = () => {
       const now = new Date();
       return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     };
+    input.min = minSupportedDate;
+    input.max = localToday();
     input.value = localToday();
+    function utcCalendarDate(year, monthIndex, day) {
+      const value = new Date(0);
+      value.setUTCHours(0, 0, 0, 0);
+      value.setUTCFullYear(year, monthIndex, day);
+      return value;
+    }
+    function formatCalendarDate(value) {
+      return `${String(value.getUTCFullYear()).padStart(4, "0")}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+    }
+    function shiftCalendarDate(selected, unit, offset) {
+      if (!selected) return selected;
+      const [year, month, day] = selected.split("-").map(Number);
+      const value = utcCalendarDate(year, month - 1, day);
+      if (unit === "day") {
+        value.setUTCDate(value.getUTCDate() + offset);
+      } else if (unit === "month") {
+        value.setUTCDate(1);
+        value.setUTCMonth(value.getUTCMonth() + offset);
+        const lastDay = utcCalendarDate(value.getUTCFullYear(), value.getUTCMonth() + 1, 0).getUTCDate();
+        value.setUTCDate(Math.min(day, lastDay));
+      } else {
+        const monthIndex = value.getUTCMonth();
+        value.setUTCDate(1);
+        value.setUTCFullYear(value.getUTCFullYear() + offset);
+        const lastDay = utcCalendarDate(value.getUTCFullYear(), monthIndex + 1, 0).getUTCDate();
+        value.setUTCDate(Math.min(day, lastDay));
+      }
+      const shifted = formatCalendarDate(value);
+      if (shifted < minSupportedDate) return selected;
+      return shifted > localToday() ? localToday() : shifted;
+    }
+    function updateDateNavigation() {
+      input.max = localToday();
+      for (const button of document.querySelectorAll("[data-date-unit]")) {
+        const shifted = shiftCalendarDate(
+          input.value,
+          button.dataset.dateUnit,
+          Number(button.dataset.dateOffset),
+        );
+        button.disabled = !input.value || shifted === input.value;
+      }
+    }
+    updateDateNavigation();
     document.querySelector("#timezone-label").textContent = zone;
     const element = (tag, className, text) => {
       const node = document.createElement(tag);
@@ -296,15 +373,40 @@
         }
         if (session.possible_mix) heading.append(element("span", "mix-badge", "Possible mix / set"));
         section.append(heading);
-        if (session.mix_clusters.length) {
+        const mixClusters = session.mix_clusters || [];
+        if (mixClusters.length) {
           const clusters = element("div", "mix-clusters");
           clusters.append(element("div", "subhead", "Named mix / set runs"));
-          for (const cluster of session.mix_clusters) {
+          for (const cluster of mixClusters) {
             const start = timeFormatter.format(new Date(cluster.start));
             const end = timeFormatter.format(new Date(cluster.end));
             const row = element("div", "mix-cluster");
             row.append(element("span", "mix-cluster-name", cluster.name));
-            row.append(element("span", "", `${cluster.play_count} plays · ${start}–${end}`));
+            const uniqueTracks = cluster.unique_tracks ?? cluster.play_count;
+            row.append(element("span", "", `${cluster.play_count} plays · ${uniqueTracks} unique tracks · ${start}–${end}`));
+            if (cluster.known_track_count) {
+              row.append(element("span", "", `${cluster.known_track_count} tracks known locally`));
+            }
+            if (cluster.possible_complete_album) {
+              row.append(element("span", "album-complete-badge", "Possible complete album play"));
+            }
+            clusters.append(row);
+          }
+          section.append(clusters);
+        }
+        const albumClusters = session.album_clusters || [];
+        if (albumClusters.length) {
+          const clusters = element("div", "album-clusters");
+          clusters.append(element("div", "subhead", "Album runs"));
+          for (const cluster of albumClusters) {
+            const start = timeFormatter.format(new Date(cluster.start));
+            const end = timeFormatter.format(new Date(cluster.end));
+            const row = element("div", "album-cluster");
+            row.append(element("span", "album-cluster-name", cluster.name));
+            row.append(element("span", "", `${cluster.play_count} plays · ${cluster.unique_tracks} unique / ${cluster.known_track_count} tracks known locally · ${start}–${end}`));
+            if (cluster.possible_complete_album) {
+              row.append(element("span", "album-complete-badge", "Possible complete album play"));
+            }
             clusters.append(row);
           }
           section.append(clusters);
@@ -372,7 +474,8 @@
       cards.replaceChildren();
       chart.replaceChildren();
       message.hidden = true;
-      const selected = input.value;
+      const selected = input.value > localToday() ? localToday() : input.value;
+      input.value = selected;
       const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric"});
       document.querySelector("#selected-label").textContent =
         selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
@@ -402,7 +505,20 @@
         }
       }
     }
-    input.addEventListener("change", loadDay);
+    input.addEventListener("change", () => {
+      updateDateNavigation();
+      loadDay();
+    });
+    document.querySelectorAll("[data-date-unit]").forEach((button) => {
+      button.addEventListener("click", () => {
+        input.value = shiftCalendarDate(
+          input.value,
+          button.dataset.dateUnit,
+          Number(button.dataset.dateOffset),
+        );
+        input.dispatchEvent(new Event("change", {bubbles: true}));
+      });
+    });
     sessionGap.addEventListener("change", () => {
       if (openDetailDate) loadDayDetails(openDetailDate);
     });

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
@@ -22,6 +22,7 @@ MIX_WORDING = re.compile(
     r"|live\s+mix|boiler\s+room|radio\s+set)\b",
     re.IGNORECASE,
 )
+MIN_KNOWN_ALBUM_TRACKS = 3
 
 
 class InvalidScrobbleTimestamp(ValueError):
@@ -106,6 +107,24 @@ def _matching_plays(
     return matching_plays
 
 
+def _album_title_key(title: str | None) -> str:
+    return " ".join((title or "").split()).casefold()
+
+
+def _known_album_track_ids(conn: sqlite3.Connection) -> dict[str, set[str]]:
+    """Return distinct locally stored track IDs grouped by normalized album title."""
+    tracks_by_title: dict[str, set[str]] = defaultdict(set)
+    for row in conn.execute(
+        """
+        SELECT al.title AS album, t.id AS track_id
+        FROM tracks AS t
+        JOIN albums AS al ON al.id = t.album_id
+        """
+    ):
+        tracks_by_title[_album_title_key(row["album"])].add(row["track_id"])
+    return tracks_by_title
+
+
 def _summarize_day(
     conn: sqlite3.Connection, day: dt.date, years_ago: int, zone: ZoneInfo
 ) -> dict:
@@ -168,10 +187,37 @@ def _explicit_mix_label(row: sqlite3.Row) -> tuple[str, str] | None:
     return None
 
 
+def _album_cluster(
+    run: list[tuple[dt.datetime, sqlite3.Row]],
+    known_album_track_ids: dict[str, set[str]],
+    zone: ZoneInfo,
+) -> dict | None:
+    """Describe a consecutive non-mix album-title run and its local completeness."""
+    title = run[0][1]["album"]
+    if len(run) < 2 or not title or MIX_WORDING.search(title):
+        return None
+
+    known_tracks = known_album_track_ids.get(_album_title_key(title), set())
+    played_track_ids = {row["track_id"] for _, row in run}
+    return {
+        "name": title,
+        "play_count": len(run),
+        "unique_tracks": len(played_track_ids),
+        "known_track_count": len(known_tracks),
+        "possible_complete_album": (
+            len(known_tracks) >= MIN_KNOWN_ALBUM_TRACKS
+            and known_tracks.issubset(played_track_ids)
+        ),
+        "start": run[0][0].astimezone(zone).isoformat(),
+        "end": run[-1][0].astimezone(zone).isoformat(),
+    }
+
+
 def _sessionize_day(
     matching_plays: list[tuple[dt.datetime, sqlite3.Row]],
     zone: ZoneInfo,
     gap_minutes: int,
+    known_album_track_ids: dict[str, set[str]],
 ) -> list[dict]:
     """Group a day's plays by inactivity and attach explainable mix clues."""
     groups: list[list[tuple[dt.datetime, sqlite3.Row]]] = []
@@ -207,9 +253,9 @@ def _sessionize_day(
             for instant, row in group
         ]
 
-        mix_runs: list[list[tuple[str, str, dt.datetime, dict]]] = []
-        current_run: list[tuple[str, str, dt.datetime, dict]] = []
-        current_key = None
+        mix_runs: list[list[tuple[str, str, dt.datetime, dict, sqlite3.Row]]] = []
+        current_run: list[tuple[str, str, dt.datetime, dict, sqlite3.Row]] = []
+        current_key: tuple[str, str] | None = None
         for (instant, row), play in zip(group, plays):
             label = _explicit_mix_label(row)
             key = (label[0], label[1].casefold()) if label else None
@@ -219,22 +265,56 @@ def _sessionize_day(
                 current_run = []
                 current_key = key
             if label:
-                current_run.append((label[0], label[1], instant, play))
+                current_run.append((label[0], label[1], instant, play, row))
         if len(current_run) >= 2:
             mix_runs.append(current_run)
-        mix_clusters = [
-            {
-                "field": run[0][0],
-                "name": run[0][1],
-                "play_count": len(run),
-                "start": run[0][2].astimezone(zone).isoformat(),
-                "end": run[-1][2].astimezone(zone).isoformat(),
-            }
-            for run in mix_runs
-        ]
+        mix_clusters = []
+        for run in mix_runs:
+            album_titles = {_album_title_key(item[4]["album"]) for item in run}
+            album_title = run[0][4]["album"] if len(album_titles) == 1 else None
+            known_tracks = (
+                known_album_track_ids.get(_album_title_key(album_title), set())
+                if album_title
+                else set()
+            )
+            played_track_ids = {item[4]["track_id"] for item in run}
+            mix_clusters.append(
+                {
+                    "field": run[0][0],
+                    "name": run[0][1],
+                    "play_count": len(run),
+                    "unique_tracks": len(played_track_ids),
+                    "known_track_count": len(known_tracks),
+                    "possible_complete_album": (
+                        len(known_tracks) >= MIN_KNOWN_ALBUM_TRACKS
+                        and known_tracks.issubset(played_track_ids)
+                    ),
+                    "start": run[0][2].astimezone(zone).isoformat(),
+                    "end": run[-1][2].astimezone(zone).isoformat(),
+                }
+            )
         clustered_labels = {
             (run[0][0], run[0][1].casefold()) for run in mix_runs
         }
+
+        album_runs: list[list[tuple[dt.datetime, sqlite3.Row]]] = []
+        current_album_run: list[tuple[dt.datetime, sqlite3.Row]] = []
+        current_album_key = None
+        for item in group:
+            album_key = _album_title_key(item[1]["album"])
+            if album_key != current_album_key:
+                if len(current_album_run) >= 2:
+                    album_runs.append(current_album_run)
+                current_album_run = []
+                current_album_key = album_key
+            current_album_run.append(item)
+        if len(current_album_run) >= 2:
+            album_runs.append(current_album_run)
+        album_clusters = [
+            cluster
+            for run in album_runs
+            if (cluster := _album_cluster(run, known_album_track_ids, zone))
+        ]
 
         signals = []
         seen_hints = set()
@@ -290,6 +370,7 @@ def _sessionize_day(
                 "possible_mix": bool(signals or mix_clusters),
                 "mix_signals": signals,
                 "mix_clusters": mix_clusters,
+                "album_clusters": album_clusters,
                 "plays": plays,
             }
         )
@@ -401,7 +482,10 @@ def create_app(database: str | Path):
                         + ", ".join(sorted(missing)),
                     )
                 plays = _matching_plays(conn, day, zone)
-                sessions = _sessionize_day(plays, zone, gap_minutes)
+                known_album_track_ids = _known_album_track_ids(conn) if plays else {}
+                sessions = _sessionize_day(
+                    plays, zone, gap_minutes, known_album_track_ids
+                )
         except InvalidScrobbleTimestamp as error:
             raise HTTPException(
                 status_code=503,
