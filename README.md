@@ -54,6 +54,17 @@ uv run scrobbledb serve
 
 Open `http://127.0.0.1:8001/` for the read-only Datasette UI. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
 
+### This Day in My Scrobbles
+
+Compare today's scrobble count with the same calendar date from one, five, and ten years ago. The FastAPI-powered SPA includes a four-date count chart and listening summaries:
+
+```bash
+uv sync --extra this-day
+uv run scrobbledb this-day
+```
+
+Open the printed local address. The page uses your browser's timezone for calendar-day boundaries and listening-hour summaries. The server is read-only, has no authentication, and binds to localhost by default. See the [This Day command guide](docs/commands/this-day.md) for options.
+
 ## Export your data
 
 ```bash
@@ -78,6 +89,7 @@ Use `scrobbledb import` to bring in JSONL, CSV, or TSV. For custom analysis, `sc
 | [`stats`](docs/commands/stats.md) | Show totals and listening trends |
 | [`search`](docs/commands/search.md) / [`browse`](docs/commands/browse.md) | Search the library or open the terminal UI |
 | [`serve`](docs/commands/serve.md) | Start the read-only web UI and MCP server |
+| [`this-day`](docs/commands/this-day.md) | Compare today's listening with the same date 1, 5, and 10 years ago |
 | [`sql`](docs/commands/sql.md) | Inspect and query SQLite |
 | [`about`](docs/commands/about.md) / [`version`](docs/commands/version.md) | Show project or version information |
 

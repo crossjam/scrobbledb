@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <title>This Day in My Scrobbles</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f4f1e9; --muted: #aaa9a3; --panel: #1a1d24; --line: #343741;
+      --lime: #d1f36b; --orange: #ff986c; --cyan: #70d8dc; --lavender: #b8a8ff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101319; color: var(--ink);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: radial-gradient(ellipse at 50% -25%, #323447 0, #101319 58%);
+    }
+    main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
+    .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
+    h1 { margin: 10px 0 8px; max-width: 670px; font-size: clamp(2.4rem, 6vw, 4.8rem); line-height: .99; letter-spacing: -.065em; }
+    .intro { margin: 0; color: var(--muted); font-size: 1.02rem; }
+    .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
+    input[type="date"] {
+      width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
+      color: var(--ink); background: #1a1d24; font: inherit; color-scheme: dark;
+    }
+    .rule { height: 1px; background: linear-gradient(90deg, var(--lime), #474957 28%, transparent); opacity: .65; margin: 30px 0 25px; }
+    .section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 17px; }
+    h2 { margin: 0; font-size: 1.08rem; letter-spacing: -.02em; }
+    .timezone, .status { color: var(--muted); font-size: .82rem; }
+    .comparison-chart { border: 1px solid var(--line); border-radius: 18px; background: #1a1d24cc; padding: 19px 22px 15px; margin-bottom: 17px; }
+    .chart-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; min-height: 166px; align-items: end; }
+    .chart-column { min-width: 0; height: 151px; display: grid; grid-template-rows: 22px 1fr 20px 18px; justify-items: center; }
+    .chart-value { color: var(--ink); font-size: .82rem; font-variant-numeric: tabular-nums; }
+    .chart-track { width: 100%; align-self: stretch; display: flex; justify-content: center; align-items: end; border-bottom: 1px solid #494b55; }
+    .chart-bar { width: min(46px, 60%); height: var(--height); min-height: 2px; border-radius: 6px 6px 0 0; background: var(--lime); }
+    .chart-column:nth-child(2) .chart-bar { background: var(--orange); }
+    .chart-column:nth-child(3) .chart-bar { background: var(--cyan); }
+    .chart-column:nth-child(4) .chart-bar { background: var(--lavender); }
+    .chart-label { align-self: end; color: #d5d2c9; font-size: .72rem; text-align: center; white-space: nowrap; }
+    .chart-date { color: var(--muted); font-size: .67rem; text-align: center; }
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
+    .card { --accent: var(--lime); overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #22252d, #191c22 72%); }
+    .card:nth-child(2) { --accent: var(--orange); }
+    .card:nth-child(3) { --accent: var(--cyan); }
+    .card:nth-child(4) { --accent: var(--lavender); }
+    .card-top { display: flex; justify-content: space-between; align-items: start; gap: 14px; padding: 21px 21px 16px; }
+    .year-tag { color: var(--accent); font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 750; }
+    .past-date { color: var(--muted); margin-top: 7px; font-size: .9rem; }
+    .count { color: var(--accent); font-size: 3.6rem; line-height: 1; font-weight: 750; letter-spacing: -.07em; white-space: nowrap; }
+    .count-label { text-align: right; color: var(--muted); font-size: .72rem; margin-top: 5px; }
+    .stats { display: flex; gap: 15px; padding: 0 21px 17px; color: var(--muted); font-size: .76rem; }
+    .stats strong { color: var(--ink); font-size: .9rem; margin-right: 4px; }
+    .card-body { border-top: 1px solid var(--line); padding: 16px 21px 20px; }
+    .subhead { color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .13em; font-weight: 700; margin: 0 0 10px; }
+    .top-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .9rem; }
+    .top-track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .top-track-count { flex: 0 0 auto; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .top-artist { color: var(--muted); margin-top: 5px; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .artists { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 0; padding: 0; list-style: none; }
+    .artists li { border: 1px solid #3e414a; border-radius: 99px; padding: 5px 9px; color: #d5d2c9; font-size: .72rem; }
+    .bars { height: 67px; display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 3px; margin: 9px 0 4px; }
+    .bar { height: var(--height); min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--accent); opacity: .8; }
+    .hour-labels { display: flex; justify-content: space-between; color: #7f818a; font-size: .64rem; }
+    .empty { display: grid; min-height: 117px; align-content: center; color: var(--muted); font-size: .88rem; }
+    .message { margin: 26px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+    .message[hidden] { display: none; }
+    footer { margin-top: 26px; color: #777983; font-size: .76rem; text-align: center; }
+    @media (max-width: 800px) { header { align-items: start; flex-direction: column; } .date-control { width: min(100%, 300px); } .cards { grid-template-columns: 1fr; } .card { display: grid; grid-template-columns: 1fr 1fr; } .card-top { display: block; } .count-wrap { margin-top: 23px; } .count-label { text-align: left; } .stats { grid-column: 1; } .card-body { grid-column: 2; grid-row: 1 / span 2; border-top: 0; border-left: 1px solid var(--line); } }
+    @media (max-width: 520px) { main { width: min(100% - 24px, 440px); padding-top: 35px; } .card { display: block; } .count-wrap { position: absolute; right: 31px; margin-top: 2px; } .card-top { position: relative; min-height: 105px; } .stats { padding-top: 0; } .card-body { grid-column: auto; grid-row: auto; border-top: 1px solid var(--line); border-left: 0; } }
+    @media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease-out both; } .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; } .card:nth-child(4) { animation-delay: .18s; } @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">A little time travel for your ears</div>
+        <h1>This Day in<br>My Scrobbles</h1>
+        <p class="intro">Compare today’s scrobbles with this date in your listening history.</p>
+      </div>
+      <label class="date-control" for="day">Choose a day
+        <input id="day" type="date" autocomplete="off">
+      </label>
+    </header>
+    <div class="rule"></div>
+    <div class="section-title">
+      <h2 id="selected-label">Looking back</h2>
+      <span class="timezone" id="timezone-label"></span>
+    </div>
+    <p class="message" id="message" role="status" hidden></p>
+    <section class="comparison-chart" aria-labelledby="chart-title">
+      <div class="section-title">
+        <h2 id="chart-title">Scrobbles by date</h2>
+        <span class="status" id="chart-caption"></span>
+      </div>
+      <div class="chart-grid" id="summary-chart" role="img" aria-label="Scrobble count comparison chart" aria-busy="true"></div>
+    </section>
+    <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
+    <footer>Dates and listening hours use your browser’s local timezone.</footer>
+  </main>
+  <script>
+    const input = document.querySelector("#day");
+    const cards = document.querySelector("#cards");
+    const chart = document.querySelector("#summary-chart");
+    const message = document.querySelector("#message");
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const localToday = () => {
+      const now = new Date();
+      return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    };
+    input.value = localToday();
+    document.querySelector("#timezone-label").textContent = zone;
+    const element = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    function comparisonLabel(item, selected) {
+      if (item.years_ago === 0) return selected === localToday() ? "Today" : "Selected day";
+      return `${item.years_ago} ${item.years_ago === 1 ? "year" : "years"} ago`;
+    }
+    function renderCountChart(items, selected) {
+      chart.replaceChildren();
+      const max = Math.max(...items.map((item) => item.scrobbles), 1);
+      const parts = [];
+      for (const item of items) {
+        const label = comparisonLabel(item, selected);
+        const column = element("div", "chart-column");
+        column.append(element("span", "chart-value", item.scrobbles.toLocaleString()));
+        const track = element("div", "chart-track");
+        const bar = element("div", "chart-bar");
+        bar.style.setProperty("--height", `${item.scrobbles ? Math.max(3, item.scrobbles / max * 100) : 0}%`);
+        bar.title = `${label}: ${item.scrobbles.toLocaleString()} scrobbles`;
+        track.append(bar);
+        column.append(track, element("span", "chart-label", label));
+        column.append(element("span", "chart-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
+        chart.append(column);
+        parts.push(`${label}: ${item.scrobbles} scrobbles`);
+      }
+      chart.setAttribute("aria-label", `Scrobble count comparison. ${parts.join("; ")}.`);
+      document.querySelector("#chart-caption").textContent =
+        selected === localToday() ? "Today’s count is still in progress." : "Compare the same calendar date.";
+    }
+    function renderCard(item, selected) {
+      const card = element("article", "card");
+      const top = element("div", "card-top");
+      const heading = document.createElement("div");
+      heading.append(element("div", "year-tag", comparisonLabel(item, selected)));
+      heading.append(element("div", "past-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})));
+      top.append(heading);
+      const count = element("div", "count-wrap");
+      count.append(element("div", "count", item.scrobbles.toLocaleString()));
+      count.append(element("div", "count-label", "scrobbles"));
+      top.append(count);
+      card.append(top);
+      const stats = element("div", "stats");
+      for (const [value, label] of [[item.unique_artists, "artists"], [item.unique_albums, "albums"], [item.unique_tracks, "tracks"]]) {
+        const span = document.createElement("span");
+        span.append(element("strong", "", value.toLocaleString()), document.createTextNode(label));
+        stats.append(span);
+      }
+      card.append(stats);
+      const body = element("div", "card-body");
+      if (!item.scrobbles) {
+        body.append(element("div", "empty", "No scrobbles found for this day."));
+      } else {
+        body.append(element("div", "subhead", "Most played"));
+        const track = item.top_tracks[0];
+        const topTrack = element("div", "top-track");
+        topTrack.append(element("span", "top-track-title", track.track));
+        topTrack.append(element("span", "top-track-count", `${track.plays}×`));
+        body.append(topTrack, element("div", "top-artist", track.artist));
+        if (item.top_artists.length) {
+          const artists = element("ul", "artists");
+          for (const artist of item.top_artists.slice(0, 4)) {
+            artists.append(element("li", "", `${artist.artist} · ${artist.plays}`));
+          }
+          body.append(artists);
+        }
+        body.append(element("div", "subhead", "Listening by hour"));
+        const bars = element("div", "bars");
+        const max = Math.max(...item.hourly_scrobbles, 1);
+        item.hourly_scrobbles.forEach((plays, hour) => {
+          const bar = element("div", "bar");
+          bar.style.setProperty("--height", `${Math.max(3, plays / max * 100)}%`);
+          bar.title = `${hour}:00 · ${plays} ${plays === 1 ? "scrobble" : "scrobbles"}`;
+          bars.append(bar);
+        });
+        body.append(bars);
+        const labels = element("div", "hour-labels");
+        for (const hour of [0, 6, 12, 18, 23]) labels.append(element("span", "", `${hour}:00`));
+        body.append(labels);
+      }
+      card.append(body);
+      return card;
+    }
+    async function loadDay() {
+      cards.setAttribute("aria-busy", "true");
+      chart.setAttribute("aria-busy", "true");
+      cards.replaceChildren();
+      chart.replaceChildren();
+      message.hidden = true;
+      const selected = input.value;
+      const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric"});
+      document.querySelector("#selected-label").textContent =
+        selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
+      try {
+        const query = new URLSearchParams({date: selected, timezone: zone});
+        const response = await fetch(`/api/this-day?${query}`);
+        if (!response.ok) {
+          const detail = (await response.json()).detail || "Could not load scrobble history.";
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        renderCountChart(data.comparisons, selected);
+        for (const comparison of data.comparisons) cards.append(renderCard(comparison, selected));
+      } catch (error) {
+        message.textContent = error.message || "Could not load scrobble history.";
+        message.hidden = false;
+      } finally {
+        cards.setAttribute("aria-busy", "false");
+        chart.setAttribute("aria-busy", "false");
+      }
+    }
+    input.addEventListener("change", loadDay);
+    loadDay();
+  </script>
+</body>
+</html>
