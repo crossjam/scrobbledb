@@ -176,9 +176,68 @@ def test_day_detail_flags_named_and_sequence_mix_candidates(comparison_db):
     assert named["mix_clusters"][0]["name"] == "Essential Mix 2025"
     assert named["mix_clusters"][0]["play_count"] == 10
     assert named["mix_clusters"][0]["known_track_count"] == 10
-    assert named["mix_clusters"][0]["possible_complete_album"] is True
+    assert named["high_confidence_mix"] is True
+    assert named["mix_clusters"][0]["mix_confidence"] == "high"
+    assert named["mix_clusters"][0]["possible_complete_album"] is False
     assert varied["mix_clusters"] == []
+    assert varied["high_confidence_mix"] is False
     assert any(signal["kind"] == "sequence" for signal in varied["mix_signals"])
+
+
+def test_id_track_cluster_is_classified_as_high_confidence_mix(comparison_db):
+    with sqlite3.connect(comparison_db) as conn:
+        start = datetime(2025, 6, 15, 12, tzinfo=timezone.utc)
+        for index in range(8):
+            artist_id = f"id-set-artist-{index}"
+            album_id = f"id-set-album-{index}"
+            track_id = f"id-set-track-{index}"
+            conn.execute(
+                "INSERT INTO artists (id, name) VALUES (?, ?)",
+                (artist_id, f"ID set artist {index}"),
+            )
+            conn.execute(
+                "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
+                (album_id, "Untitled Compilation", artist_id),
+            )
+            track_title = f"ID{index + 1}" if index < 2 else f"Track {index}"
+            conn.execute(
+                "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
+                (track_id, album_id, track_title),
+            )
+            conn.execute(
+                "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+                ((start + timedelta(minutes=4 * index)).isoformat(), track_id),
+            )
+
+    response = TestClient(create_app(comparison_db)).get(
+        "/api/day",
+        params={
+            "date": "2025-06-15",
+            "timezone": "America/Los_Angeles",
+            "gap_minutes": 30,
+        },
+    )
+
+    assert response.status_code == 200
+    session = next(
+        session
+        for session in response.json()["sessions"]
+        if any(cluster["name"] == "Untitled Compilation" for cluster in session["mix_clusters"])
+    )
+    cluster = next(
+        cluster
+        for cluster in session["mix_clusters"]
+        if cluster["name"] == "Untitled Compilation"
+    )
+    assert session["high_confidence_mix"] is True
+    assert cluster["id_track_count"] == 2
+    assert cluster["mix_confidence"] == "high"
+    assert "ID-style tracks" in cluster["mix_evidence"]
+    assert cluster["possible_complete_album"] is False
+    assert all(
+        album["name"] != "Untitled Compilation"
+        for album in session["album_clusters"]
+    )
 
 
 def test_day_detail_groups_album_runs_and_flags_local_completeness(comparison_db):
@@ -334,7 +393,7 @@ def test_spa_is_served_from_fastapi(comparison_db):
 
     assert response.status_code == 200
     assert "<title>This Day in Scrobbles</title>" in response.text
-    assert "<h1>This Day in<br>Scrobbles</h1>" in response.text
+    assert "<h1>This Day in Scrobbles</h1>" in response.text
     assert (
         "Compare today’s scrobbles with this date in your listening history."
         not in response.text
@@ -344,7 +403,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
     assert 'Possible mix / set' in response.text
-    assert "Named mix / set runs" in response.text
+    assert "DJ mix / set clusters" in response.text
+    assert "Likely DJ mix / set · high confidence" in response.text
     assert "data-date-unit=\"day\"" in response.text
     assert "data-date-unit=\"month\"" in response.text
     assert "data-date-unit=\"year\"" in response.text

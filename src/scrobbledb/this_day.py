@@ -22,6 +22,7 @@ MIX_WORDING = re.compile(
     r"|live\s+mix|boiler\s+room|radio\s+set)\b",
     re.IGNORECASE,
 )
+ID_TRACK_WORDING = re.compile(r"^\s*ID(?:[\s-]*#?\s*\d+)?\b", re.IGNORECASE)
 MIN_KNOWN_ALBUM_TRACKS = 3
 
 
@@ -192,20 +193,61 @@ def _album_cluster(
     known_album_track_ids: dict[str, set[str]],
     zone: ZoneInfo,
 ) -> dict | None:
-    """Describe a consecutive non-mix album-title run and its local completeness."""
+    """Classify an album-title run and assess its locally known track coverage."""
     title = run[0][1]["album"]
-    if len(run) < 2 or not title or MIX_WORDING.search(title):
+    if len(run) < 2 or not title:
         return None
 
     known_tracks = known_album_track_ids.get(_album_title_key(title), set())
     played_track_ids = {row["track_id"] for _, row in run}
+    id_track_ids = {
+        row["track_id"]
+        for _, row in run
+        if ID_TRACK_WORDING.match(row["track"])
+    }
+    artist_count = len({row["artist_id"] for _, row in run})
+    gaps = [
+        (following[0] - previous[0]).total_seconds() / 60
+        for previous, following in zip(run, run[1:])
+    ]
+    short_gap_share = sum(gap <= 10 for gap in gaps) / len(gaps) if gaps else 0.0
+    explicit_mix_title = bool(MIX_WORDING.search(title))
+    id_track_mix = (
+        (
+            len(id_track_ids) >= 2
+            and len(run) >= 5
+            and artist_count >= 4
+            and short_gap_share >= 0.6
+        )
+        or (
+            len(id_track_ids) >= 1
+            and len(run) >= 8
+            and artist_count >= 5
+            and short_gap_share >= 0.8
+        )
+    )
+    is_dj_mix = explicit_mix_title or id_track_mix
+    if explicit_mix_title:
+        mix_evidence = "Album title explicitly includes DJ mix/set wording."
+    elif id_track_mix:
+        mix_evidence = (
+            f"{len(id_track_ids)} ID-style tracks in a {len(run)}-play run "
+            f"across {artist_count} artists with short gaps."
+        )
+    else:
+        mix_evidence = None
     return {
         "name": title,
         "play_count": len(run),
         "unique_tracks": len(played_track_ids),
         "known_track_count": len(known_tracks),
+        "id_track_count": len(id_track_ids),
+        "is_dj_mix": is_dj_mix,
+        "mix_confidence": "high" if is_dj_mix else None,
+        "mix_evidence": mix_evidence,
         "possible_complete_album": (
-            len(known_tracks) >= MIN_KNOWN_ALBUM_TRACKS
+            not is_dj_mix
+            and len(known_tracks) >= MIN_KNOWN_ALBUM_TRACKS
             and known_tracks.issubset(played_track_ids)
         ),
         "start": run[0][0].astimezone(zone).isoformat(),
@@ -258,6 +300,8 @@ def _sessionize_day(
         current_key: tuple[str, str] | None = None
         for (instant, row), play in zip(group, plays):
             label = _explicit_mix_label(row)
+            if label and label[0] != "track":
+                label = None
             key = (label[0], label[1].casefold()) if label else None
             if key != current_key:
                 if len(current_run) >= 2:
@@ -268,34 +312,36 @@ def _sessionize_day(
                 current_run.append((label[0], label[1], instant, play, row))
         if len(current_run) >= 2:
             mix_runs.append(current_run)
-        mix_clusters = []
+        track_mix_clusters = []
         for run in mix_runs:
             album_titles = {_album_title_key(item[4]["album"]) for item in run}
             album_title = run[0][4]["album"] if len(album_titles) == 1 else None
-            known_tracks = (
-                known_album_track_ids.get(_album_title_key(album_title), set())
-                if album_title
-                else set()
-            )
             played_track_ids = {item[4]["track_id"] for item in run}
-            mix_clusters.append(
+            id_track_ids = {
+                item[4]["track_id"]
+                for item in run
+                if ID_TRACK_WORDING.match(item[4]["track"])
+            }
+            track_mix_clusters.append(
                 {
                     "field": run[0][0],
                     "name": run[0][1],
                     "play_count": len(run),
                     "unique_tracks": len(played_track_ids),
-                    "known_track_count": len(known_tracks),
-                    "possible_complete_album": (
-                        len(known_tracks) >= MIN_KNOWN_ALBUM_TRACKS
-                        and known_tracks.issubset(played_track_ids)
+                    "known_track_count": (
+                        len(known_album_track_ids.get(_album_title_key(album_title), set()))
+                        if album_title
+                        else 0
                     ),
+                    "id_track_count": len(id_track_ids),
+                    "is_dj_mix": True,
+                    "mix_confidence": "high",
+                    "mix_evidence": "Track title explicitly includes DJ/set wording.",
+                    "possible_complete_album": False,
                     "start": run[0][2].astimezone(zone).isoformat(),
                     "end": run[-1][2].astimezone(zone).isoformat(),
                 }
             )
-        clustered_labels = {
-            (run[0][0], run[0][1].casefold()) for run in mix_runs
-        }
 
         album_runs: list[list[tuple[dt.datetime, sqlite3.Row]]] = []
         current_album_run: list[tuple[dt.datetime, sqlite3.Row]] = []
@@ -315,6 +361,29 @@ def _sessionize_day(
             for run in album_runs
             if (cluster := _album_cluster(run, known_album_track_ids, zone))
         ]
+        track_mix_album_keys = {
+            _album_title_key(item[4]["album"])
+            for run in mix_runs
+            for item in run
+        }
+        mix_album_clusters = [
+            cluster for cluster in album_clusters if cluster["is_dj_mix"]
+        ]
+        album_clusters = [
+            cluster
+            for cluster in album_clusters
+            if not cluster["is_dj_mix"]
+            and _album_title_key(cluster["name"]) not in track_mix_album_keys
+        ]
+        mix_clusters = track_mix_clusters + [
+            {**cluster, "field": "album"} for cluster in mix_album_clusters
+        ]
+        clustered_labels = {
+            (run[0][0], run[0][1].casefold()) for run in mix_runs
+        } | {
+            ("album", cluster["name"].casefold())
+            for cluster in mix_album_clusters
+        }
 
         signals = []
         seen_hints = set()
@@ -368,6 +437,7 @@ def _sessionize_day(
                 "unique_albums": album_count,
                 "median_gap_minutes": round(median(gaps), 1) if gaps else None,
                 "possible_mix": bool(signals or mix_clusters),
+                "high_confidence_mix": bool(mix_clusters),
                 "mix_signals": signals,
                 "mix_clusters": mix_clusters,
                 "album_clusters": album_clusters,

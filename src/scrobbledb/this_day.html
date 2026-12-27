@@ -21,7 +21,7 @@
     main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
     .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
     header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
-    h1 { margin: 10px 0 8px; max-width: 670px; font-size: clamp(2.4rem, 6vw, 4.8rem); line-height: .99; letter-spacing: -.065em; }
+    h1 { margin: 10px 0 8px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
 
     .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
     .date-controls { display: grid; justify-items: end; gap: 10px; }
@@ -29,7 +29,7 @@
       width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
       color: var(--ink); background: #1a1d24; font: inherit; color-scheme: dark;
     }
-    .date-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .date-nav { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
     .date-nav-group { display: flex; gap: 4px; }
     .date-nav button { padding: 7px 9px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--ink); background: #22252d; font: inherit; font-size: .73rem; cursor: pointer; }
     .date-nav button:hover, .date-nav button:focus-visible { border-color: var(--lime); outline: none; }
@@ -98,6 +98,7 @@
     .album-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
     .album-cluster-name { color: var(--ink); font-weight: 650; }
     .album-complete-badge { padding: 4px 8px; border: 1px solid #687c35; border-radius: 99px; color: var(--lime); font-size: .68rem; font-weight: 700; }
+    .id-clue { color: #c8baff; font-size: .72rem; }
     .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
     .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
     .play-row:last-child { border-bottom: 0; }
@@ -139,14 +140,9 @@
 <body>
   <main>
     <header>
-      <div>
+      <div class="title-block">
         <div class="eyebrow">A little time travel for your ears</div>
-        <h1>This Day in<br>Scrobbles</h1>
-      </div>
-      <div class="date-controls">
-        <label class="date-control" for="day">Choose a day
-        <input id="day" type="date" min="0012-01-01" autocomplete="off">
-        </label>
+        <h1>This Day in Scrobbles</h1>
         <nav class="date-nav" aria-label="Change selected date">
           <div class="date-nav-group" role="group" aria-label="Move by day">
             <button type="button" data-date-unit="day" data-date-offset="-1" aria-label="Previous day">‹ Day</button>
@@ -161,6 +157,11 @@
             <button type="button" data-date-unit="year" data-date-offset="1" aria-label="Next year">Year ›</button>
           </div>
         </nav>
+      </div>
+      <div class="date-controls">
+        <label class="date-control" for="day">Choose a day
+        <input id="day" type="date" min="0012-01-01" autocomplete="off">
+        </label>
       </div>
     </header>
     <div class="rule"></div>
@@ -181,7 +182,7 @@
       <div class="detail-heading">
         <div>
           <h2 id="detail-title">Scrobbles</h2>
-          <p>Sessions split after the selected inactivity gap. Mix clues come from DJ/set wording or a long, varied run with short gaps. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.</p>
+          <p>Sessions split after the selected inactivity gap. Explicit DJ/set wording, multiple ID-style tracks, or one ID in a long, varied, fast cluster raise mix confidence; an isolated ID is only a clue. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.</p>
         </div>
         <div class="detail-controls">
           <label for="session-gap">New session after</label>
@@ -270,6 +271,7 @@
       if (text !== undefined) node.textContent = text;
       return node;
     };
+    const idTrackLabel = (count) => `${count} ID-style ${count === 1 ? "track" : "tracks"}`;
     function comparisonLabel(item, selected) {
       if (item.years_ago === 0) return selected === localToday() ? "Today" : "Selected day";
       return `${item.years_ago} ${item.years_ago === 1 ? "year" : "years"} ago`;
@@ -371,12 +373,16 @@
         if (session.median_gap_minutes !== null) {
           heading.append(element("span", "session-meta", `median gap ${session.median_gap_minutes} min`));
         }
-        if (session.possible_mix) heading.append(element("span", "mix-badge", "Possible mix / set"));
+        if (session.high_confidence_mix) {
+          heading.append(element("span", "mix-badge", "Likely DJ mix / set · high confidence"));
+        } else if (session.possible_mix) {
+          heading.append(element("span", "mix-badge", "Possible mix / set"));
+        }
         section.append(heading);
         const mixClusters = session.mix_clusters || [];
         if (mixClusters.length) {
           const clusters = element("div", "mix-clusters");
-          clusters.append(element("div", "subhead", "Named mix / set runs"));
+          clusters.append(element("div", "subhead", "DJ mix / set clusters"));
           for (const cluster of mixClusters) {
             const start = timeFormatter.format(new Date(cluster.start));
             const end = timeFormatter.format(new Date(cluster.end));
@@ -385,10 +391,13 @@
             const uniqueTracks = cluster.unique_tracks ?? cluster.play_count;
             row.append(element("span", "", `${cluster.play_count} plays · ${uniqueTracks} unique tracks · ${start}–${end}`));
             if (cluster.known_track_count) {
-              row.append(element("span", "", `${cluster.known_track_count} tracks known locally`));
+              row.append(element("span", "", `${uniqueTracks}/${cluster.known_track_count} locally known tracks`));
             }
-            if (cluster.possible_complete_album) {
-              row.append(element("span", "album-complete-badge", "Possible complete album play"));
+            if (cluster.id_track_count) {
+              row.append(element("span", "id-clue", idTrackLabel(cluster.id_track_count)));
+            }
+            if (cluster.mix_evidence) {
+              row.append(element("span", "id-clue", cluster.mix_evidence));
             }
             clusters.append(row);
           }
@@ -404,6 +413,9 @@
             const row = element("div", "album-cluster");
             row.append(element("span", "album-cluster-name", cluster.name));
             row.append(element("span", "", `${cluster.play_count} plays · ${cluster.unique_tracks} unique / ${cluster.known_track_count} tracks known locally · ${start}–${end}`));
+            if (cluster.id_track_count) {
+              row.append(element("span", "id-clue", `${idTrackLabel(cluster.id_track_count)} · possible mix clue`));
+            }
             if (cluster.possible_complete_album) {
               row.append(element("span", "album-complete-badge", "Possible complete album play"));
             }
