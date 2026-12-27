@@ -772,10 +772,10 @@ if (JSON.stringify(requests) !== JSON.stringify([
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
-def test_spa_renders_session_explanation_before_play_list(comparison_db):
+def test_spa_renders_session_explanation_and_paginated_play_lists(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200
-    start = page.text.index("    function renderSessions")
+    start = page.text.index("    const SCROBBLES_PER_PAGE = 20;")
     end = page.text.index("    async function loadDayDetails", start)
     renderer = page.text[start:end]
     script = """
@@ -786,9 +786,20 @@ class FakeNode {
     this.className = "";
     this.textContent = "";
     this.style = {setProperty() {}};
+    this.attributes = {};
+    this.listeners = {};
+    this.disabled = false;
   }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = [...nodes]; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  addEventListener(type, callback) {
+    (this.listeners[type] ||= []).push(callback);
+  }
+  click() {
+    if (this.disabled) return;
+    for (const callback of this.listeners.click || []) callback();
+  }
   querySelectorAll(selector) {
     const className = selector.startsWith(".") ? selector.slice(1) : null;
     const found = [];
@@ -810,29 +821,78 @@ const element = (tag, className, text) => {
 };
 const idTrackLabel = (count) => `${count} ID-style ${count === 1 ? "track" : "tracks"}`;
 """ + renderer + """
-const session = {
-  number: 1,
-  start: "2025-06-15T08:00:00Z",
-  end: "2025-06-15T08:10:00Z",
-  play_count: 1,
-  unique_artists: 1,
-  unique_albums: 1,
-  median_gap_minutes: null,
-  high_confidence_mix: false,
-  possible_mix: false,
-  mix_clusters: [],
-  album_clusters: [],
-  mix_signals: [],
-  plays: [{timestamp: "2025-06-15T08:00:00Z", track: "Track", artist: "Artist", album: "Album"}],
-};
-renderSessions({gap_minutes: 30, sessions: [session]});
+function makeSession(number, playCount) {
+  return {
+    number,
+    start: "2025-06-15T08:00:00Z",
+    end: "2025-06-15T08:10:00Z",
+    play_count: playCount,
+    unique_artists: 1,
+    unique_albums: 1,
+    median_gap_minutes: null,
+    high_confidence_mix: false,
+    possible_mix: false,
+    mix_clusters: [],
+    album_clusters: [],
+    mix_signals: [],
+    plays: Array.from({length: playCount}, (_, index) => ({
+      timestamp: new Date(Date.parse("2025-06-15T08:00:00Z") + index * 60000).toISOString(),
+      track: `Track ${index + 1}`,
+      artist: "Artist",
+      album: "Album",
+    })),
+  };
+}
+renderSessions({
+  gap_minutes: 30,
+  sessions: [makeSession(1, 45), makeSession(2, 25), makeSession(3, 20)],
+});
 const explanations = detailBody.querySelectorAll(".session-explanation");
 const lists = detailBody.querySelectorAll(".play-list");
 if (explanations.length !== 1) throw new Error(`explanations: ${explanations.length}`);
-if (lists.length !== 1) throw new Error(`lists: ${lists.length}`);
-const section = detailBody.children[0].children[0];
+if (lists.length !== 3) throw new Error(`lists: ${lists.length}`);
+const sections = detailBody.querySelectorAll(".session");
+const section = sections[0];
 if (section.children.indexOf(explanations[0]) >= section.children.indexOf(lists[0])) {
   throw new Error("explanation is not before the play list");
+}
+if (lists.some((list) => list.children.length !== 20)) {
+  throw new Error("each scrobble list must show at most 20 plays");
+}
+const paginations = detailBody.querySelectorAll(".play-pagination");
+if (paginations.length !== 2) throw new Error(`paginations: ${paginations.length}`);
+const pagination = paginations[0];
+const [previous, status, next] = pagination.children;
+if (previous.disabled !== true || next.disabled !== false) throw new Error("first-page button states");
+if (status.textContent !== "Showing 1–20 of 45 · Page 1 of 3") throw new Error(status.textContent);
+next.click();
+if (lists[0].children.length !== 20 || status.textContent !== "Showing 21–40 of 45 · Page 2 of 3") {
+  throw new Error("second page did not show plays 21–40");
+}
+next.click();
+if (lists[0].children.length !== 5 || status.textContent !== "Showing 41–45 of 45 · Page 3 of 3") {
+  throw new Error("last page did not show the remaining five plays");
+}
+if (next.disabled !== true || previous.disabled !== false) throw new Error("last-page button states");
+next.click();
+if (lists[0].children.length !== 5) throw new Error("disabled next button advanced past the last page");
+previous.click();
+if (lists[0].children.length !== 20 || status.textContent !== "Showing 21–40 of 45 · Page 2 of 3") {
+  throw new Error("previous button did not return to page two");
+}
+const secondStatus = paginations[1].children[1];
+if (secondStatus.textContent !== "Showing 1–20 of 25 · Page 1 of 2") {
+  throw new Error("sessions should have independent pagination state");
+}
+paginations[1].children[2].click();
+if (lists[1].children.length !== 5 || secondStatus.textContent !== "Showing 21–25 of 25 · Page 2 of 2") {
+  throw new Error("second session did not paginate independently");
+}
+if (lists[0].children.length !== 20 || status.textContent !== "Showing 21–40 of 45 · Page 2 of 3") {
+  throw new Error("changing one session altered another session's page");
+}
+if (sections[2].children.some((child) => child.className === "play-pagination")) {
+  throw new Error("single-page list should not show pagination controls");
 }
 detailBody.replaceChildren();
 renderSessions({gap_minutes: 30, sessions: []});
@@ -888,6 +948,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "Possible complete album play" in response.text
     assert "not a verified release tracklist" in response.text
     assert "const loadSelectedDay = createDayLoader(requestDayData);" in response.text
+    assert "const SCROBBLES_PER_PAGE = 20;" in response.text
+    assert '"play-pagination"' in response.text
 
 
 def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):

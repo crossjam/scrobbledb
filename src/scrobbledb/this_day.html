@@ -103,6 +103,10 @@
     .id-clue { color: #c8baff; font-size: .72rem; }
     .session-explanation { margin: 0; padding: 11px 15px 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
     .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
+    .play-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 15px 12px; color: var(--muted); font-size: .72rem; }
+    .play-page-button { padding: 5px 8px; border: 1px solid #4a4c57; border-radius: 7px; color: var(--ink); background: #22252d; font: inherit; cursor: pointer; }
+    .play-page-button:disabled { cursor: not-allowed; opacity: .45; }
+    .play-page-status { flex: 1; min-width: 120px; font-variant-numeric: tabular-nums; text-align: center; }
     .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
     .play-row:last-child { border-bottom: 0; }
     .play-time { padding-top: 2px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
@@ -414,6 +418,14 @@
       card.append(body);
       return card;
     }
+    const SCROBBLES_PER_PAGE = 20;
+    function getPlayPage(plays, requestedPage) {
+      const pageCount = Math.max(1, Math.ceil(plays.length / SCROBBLES_PER_PAGE));
+      const page = Math.max(1, Math.min(pageCount, Math.trunc(requestedPage) || 1));
+      const start = (page - 1) * SCROBBLES_PER_PAGE;
+      const pagePlays = plays.slice(start, start + SCROBBLES_PER_PAGE);
+      return {page, pageCount, start, end: start + pagePlays.length, plays: pagePlays};
+    }
     function renderSessions(data) {
       detailBody.replaceChildren();
       if (!data.sessions.length) {
@@ -502,17 +514,52 @@
           explanationAdded = true;
         }
         const list = element("ol", "play-list");
-        for (const play of session.plays) {
-          const item = element("li", "play-row");
-          const time = element("time", "play-time", timeFormatter.format(new Date(play.timestamp)));
-          time.dateTime = play.timestamp;
-          const copy = element("div", "play-copy");
-          copy.append(element("div", "play-track", play.track));
-          copy.append(element("div", "play-meta", `${play.artist} · ${play.album}`));
-          item.append(time, copy);
-          list.append(item);
+        const firstPage = getPlayPage(session.plays, 1);
+        let currentPage = 1;
+        let previousButton = null;
+        let nextButton = null;
+        let pageStatus = null;
+        let pagination = null;
+        if (firstPage.pageCount > 1) {
+          pagination = element("nav", "play-pagination");
+          pagination.setAttribute("aria-label", `Scrobble list pages for session ${session.number}`);
+          previousButton = element("button", "play-page-button", "‹ Previous");
+          previousButton.type = "button";
+          previousButton.setAttribute("aria-label", "Previous page of scrobbles");
+          pageStatus = element("span", "play-page-status");
+          pageStatus.setAttribute("aria-live", "polite");
+          nextButton = element("button", "play-page-button", "Next ›");
+          nextButton.type = "button";
+          nextButton.setAttribute("aria-label", "Next page of scrobbles");
+          pagination.append(previousButton, pageStatus, nextButton);
         }
+        function renderPlayPage(requestedPage) {
+          const page = getPlayPage(session.plays, requestedPage);
+          currentPage = page.page;
+          list.replaceChildren();
+          for (const play of page.plays) {
+            const item = element("li", "play-row");
+            const time = element("time", "play-time", timeFormatter.format(new Date(play.timestamp)));
+            time.dateTime = play.timestamp;
+            const copy = element("div", "play-copy");
+            copy.append(element("div", "play-track", play.track));
+            copy.append(element("div", "play-meta", `${play.artist} · ${play.album}`));
+            item.append(time, copy);
+            list.append(item);
+          }
+          if (pageStatus) {
+            pageStatus.textContent = `Showing ${page.start + 1}–${page.end} of ${session.plays.length} · Page ${page.page} of ${page.pageCount}`;
+            previousButton.disabled = page.page === 1;
+            nextButton.disabled = page.page === page.pageCount;
+          }
+        }
+        if (pagination) {
+          previousButton.addEventListener("click", () => renderPlayPage(currentPage - 1));
+          nextButton.addEventListener("click", () => renderPlayPage(currentPage + 1));
+        }
+        renderPlayPage(1);
         section.append(list);
+        if (pagination) section.append(pagination);
         sessionList.append(section);
       }
       detailBody.append(sessionList);
