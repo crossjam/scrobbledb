@@ -1,6 +1,8 @@
 """Tests for the read-only This Day in Scrobbles web app."""
 
+import shutil
 import sqlite3
+import subprocess
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -403,6 +405,53 @@ def test_day_detail_validates_session_gap(comparison_db):
     assert response.status_code == 422
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_loads_current_details_and_ignores_stale_selection(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function createDayLoader")
+    end = page.text.index("    const zone =", start)
+    loader = page.text[start:end]
+    script = f"""
+const zone = "UTC";
+{loader}
+const pending = new Map();
+const summaries = [];
+const details = [];
+function request(path, params) {{
+  const key = `${{path}}:${{params.date}}`;
+  return new Promise((resolve, reject) => pending.set(key, {{resolve, reject}}));
+}}
+function response(value) {{ return Promise.resolve(value); }}
+const load = createDayLoader(request);
+const handlers = {{
+  start() {{}},
+  summary(data) {{ summaries.push(data.selected); }},
+  detailStart() {{}},
+  details(data) {{ details.push(data.selected); }},
+  error(error) {{ throw error; }},
+  complete() {{}},
+}};
+const first = load("2026-06-15", "30", handlers);
+const second = load("2026-06-16", "30", handlers);
+pending.get("this-day:2026-06-16").resolve({{selected: "2026-06-16", comparisons: [{{years_ago: 0, date: "2026-06-16"}}]}});
+await Promise.resolve();
+pending.get("day:2026-06-16").resolve({{selected: "2026-06-16", rendered: true}});
+pending.get("this-day:2026-06-15").resolve({{selected: "2026-06-15", comparisons: [{{years_ago: 0, date: "2026-06-15"}}]}});
+await Promise.all([first, second]);
+if (JSON.stringify(summaries) !== JSON.stringify(["2026-06-16"])) throw new Error(JSON.stringify(summaries));
+if (JSON.stringify(details) !== JSON.stringify(["2026-06-16"])) throw new Error(JSON.stringify(details));
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_spa_is_served_from_fastapi(comparison_db):
     response = TestClient(create_app(comparison_db)).get("/")
 
@@ -441,7 +490,7 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "Album runs" in response.text
     assert "Possible complete album play" in response.text
     assert "not a verified release tracklist" in response.text
-    assert "loadDayDetails(currentDay.date, false)" in response.text
+    assert "const loadSelectedDay = createDayLoader(requestDayData);" in response.text
 
 
 def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):

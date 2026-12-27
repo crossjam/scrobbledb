@@ -218,7 +218,36 @@
     const todayButton = document.querySelector("#today-button");
     let openDetailDate = null;
     let detailRequestId = 0;
-    let summaryRequestId = 0;
+    function createDayLoader(request) {
+      let requestId = 0;
+      let detailRequestId = 0;
+      return async function loadDay(selected, gap, handlers) {
+        const currentRequestId = ++requestId;
+        detailRequestId += 1;
+        handlers.start();
+        try {
+          const data = await request("this-day", {date: selected, timezone: zone});
+          if (currentRequestId !== requestId) return;
+          handlers.summary(data);
+          const currentDay = data.comparisons.find((item) => item.years_ago === 0);
+          if (!currentDay) return;
+          const currentDetailRequestId = ++detailRequestId;
+          handlers.detailStart(currentDay.date);
+          const detailsData = await request("day", {
+            date: currentDay.date,
+            timezone: zone,
+            gap_minutes: gap,
+          });
+          if (currentRequestId === requestId && currentDetailRequestId === detailRequestId) {
+            handlers.details(detailsData, currentDay.date);
+          }
+        } catch (error) {
+          if (currentRequestId === requestId) handlers.error(error);
+        } finally {
+          if (currentRequestId === requestId) handlers.complete();
+        }
+      };
+    }
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     const minSupportedDate = "0012-01-01";
     const localToday = () => {
@@ -496,46 +525,60 @@
         if (requestId === detailRequestId) details.setAttribute("aria-busy", "false");
       }
     }
-    async function loadDay() {
-      const requestId = ++summaryRequestId;
-      cards.setAttribute("aria-busy", "true");
-      chart.setAttribute("aria-busy", "true");
-      details.hidden = true;
-      openDetailDate = null;
-      detailRequestId += 1;
-      cards.replaceChildren();
-      chart.replaceChildren();
-      message.hidden = true;
+    async function requestDayData(path, params) {
+      const query = new URLSearchParams(params);
+      const endpoint = path === "this-day" ? "/this-day/api/this-day?" : "/this-day/api/day?";
+      const response = await fetch(`${endpoint}${query}`);
+      if (!response.ok) {
+        const detail = (await response.json()).detail || "Could not load scrobble history.";
+        throw new Error(detail);
+      }
+      return response.json();
+    }
+    const loadSelectedDay = createDayLoader(requestDayData);
+    function loadDay() {
       const selected = input.value > localToday() ? localToday() : input.value;
       input.value = selected;
       const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric"});
       document.querySelector("#selected-label").textContent =
         selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
-      try {
-        const query = new URLSearchParams({date: selected, timezone: zone});
-        const response = await fetch(`/this-day/api/this-day?${query}`);
-        if (requestId !== summaryRequestId) return;
-        if (!response.ok) {
-          const detail = (await response.json()).detail || "Could not load scrobble history.";
-          throw new Error(detail);
-        }
-        const data = await response.json();
-        if (requestId !== summaryRequestId) return;
-        renderCountChart(data.comparisons, selected);
-        for (const comparison of data.comparisons) cards.append(renderCard(comparison, selected));
-        const currentDay = data.comparisons.find((item) => item.years_ago === 0);
-        if (currentDay) loadDayDetails(currentDay.date, false);
-      } catch (error) {
-        if (requestId === summaryRequestId) {
+      cards.replaceChildren();
+      chart.replaceChildren();
+      message.hidden = true;
+      loadSelectedDay(selected, sessionGap.value, {
+        start: () => {
+          cards.setAttribute("aria-busy", "true");
+          chart.setAttribute("aria-busy", "true");
+          details.hidden = true;
+          openDetailDate = null;
+          detailRequestId += 1;
+        },
+        summary: (data) => {
+          renderCountChart(data.comparisons, selected);
+          for (const comparison of data.comparisons) cards.append(renderCard(comparison, selected));
+        },
+        detailStart: (day) => {
+          openDetailDate = day;
+          details.hidden = false;
+          details.setAttribute("aria-busy", "true");
+          detailTitle.textContent = `Scrobbles · ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})}`;
+          detailBody.replaceChildren(element("p", "detail-empty", "Loading scrobbles…"));
+        },
+        details: (data, day) => {
+          if (openDetailDate !== day) return;
+          renderSessions(data);
+          details.setAttribute("aria-busy", "false");
+        },
+        error: (error) => {
           message.textContent = error.message || "Could not load scrobble history.";
           message.hidden = false;
-        }
-      } finally {
-        if (requestId === summaryRequestId) {
+          details.setAttribute("aria-busy", "false");
+        },
+        complete: () => {
           cards.setAttribute("aria-busy", "false");
           chart.setAttribute("aria-busy", "false");
-        }
-      }
+        },
+      });
     }
     input.addEventListener("change", () => {
       updateDateNavigation();
