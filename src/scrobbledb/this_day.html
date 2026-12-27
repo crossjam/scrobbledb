@@ -249,45 +249,53 @@
       };
     }
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const minSupportedDate = "0012-01-01";
-    const localToday = () => {
+    // Keep calendar arithmetic independent from the DOM so its boundary and
+    // leap-year behavior can be exercised without relying on HTML smoke tests.
+    function createDateNavigator(todayProvider) {
+      const minSupportedDate = "0012-01-01";
+      function utcCalendarDate(year, monthIndex, day) {
+        const value = new Date(0);
+        value.setUTCHours(0, 0, 0, 0);
+        value.setUTCFullYear(year, monthIndex, day);
+        return value;
+      }
+      function formatCalendarDate(value) {
+        return `${String(value.getUTCFullYear()).padStart(4, "0")}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+      }
+      function shift(selected, unit, offset) {
+        if (!selected) return selected;
+        const [year, month, day] = selected.split("-").map(Number);
+        const value = utcCalendarDate(year, month - 1, day);
+        if (unit === "day") {
+          value.setUTCDate(value.getUTCDate() + offset);
+        } else if (unit === "month") {
+          value.setUTCDate(1);
+          value.setUTCMonth(value.getUTCMonth() + offset);
+          const lastDay = utcCalendarDate(value.getUTCFullYear(), value.getUTCMonth() + 1, 0).getUTCDate();
+          value.setUTCDate(Math.min(day, lastDay));
+        } else {
+          const monthIndex = value.getUTCMonth();
+          value.setUTCDate(1);
+          value.setUTCFullYear(value.getUTCFullYear() + offset);
+          const lastDay = utcCalendarDate(value.getUTCFullYear(), monthIndex + 1, 0).getUTCDate();
+          value.setUTCDate(Math.min(day, lastDay));
+        }
+        const shifted = formatCalendarDate(value);
+        if (shifted < minSupportedDate) return selected;
+        return shifted > todayProvider() ? todayProvider() : shifted;
+      }
+      return {minSupportedDate, shift, today: todayProvider};
+    }
+    const dateNavigation = createDateNavigator(() => {
       const now = new Date();
       return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    };
+    });
+    const minSupportedDate = dateNavigation.minSupportedDate;
+    const localToday = dateNavigation.today;
+    const shiftCalendarDate = dateNavigation.shift;
     input.min = minSupportedDate;
     input.max = localToday();
     input.value = localToday();
-    function utcCalendarDate(year, monthIndex, day) {
-      const value = new Date(0);
-      value.setUTCHours(0, 0, 0, 0);
-      value.setUTCFullYear(year, monthIndex, day);
-      return value;
-    }
-    function formatCalendarDate(value) {
-      return `${String(value.getUTCFullYear()).padStart(4, "0")}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
-    }
-    function shiftCalendarDate(selected, unit, offset) {
-      if (!selected) return selected;
-      const [year, month, day] = selected.split("-").map(Number);
-      const value = utcCalendarDate(year, month - 1, day);
-      if (unit === "day") {
-        value.setUTCDate(value.getUTCDate() + offset);
-      } else if (unit === "month") {
-        value.setUTCDate(1);
-        value.setUTCMonth(value.getUTCMonth() + offset);
-        const lastDay = utcCalendarDate(value.getUTCFullYear(), value.getUTCMonth() + 1, 0).getUTCDate();
-        value.setUTCDate(Math.min(day, lastDay));
-      } else {
-        const monthIndex = value.getUTCMonth();
-        value.setUTCDate(1);
-        value.setUTCFullYear(value.getUTCFullYear() + offset);
-        const lastDay = utcCalendarDate(value.getUTCFullYear(), monthIndex + 1, 0).getUTCDate();
-        value.setUTCDate(Math.min(day, lastDay));
-      }
-      const shifted = formatCalendarDate(value);
-      if (shifted < minSupportedDate) return selected;
-      return shifted > localToday() ? localToday() : shifted;
-    }
     function updateDateNavigation() {
       const today = localToday();
       input.max = today;

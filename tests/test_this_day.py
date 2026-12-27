@@ -452,6 +452,45 @@ if (JSON.stringify(details) !== JSON.stringify(["2026-06-16"])) throw new Error(
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_date_navigation_clamps_calendar_boundaries(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function createDateNavigator")
+    end = page.text.index("    const dateNavigation", start)
+    navigator = page.text[start:end]
+    script = f"""
+{navigator}
+let today = "2025-12-31";
+const navigation = createDateNavigator(() => today);
+const requests = [];
+function requestFor(selected, unit, offset) {{
+  const date = navigation.shift(selected, unit, offset);
+  requests.push(date);
+  return date;
+}}
+if (requestFor("2024-01-31", "month", 1) !== "2024-02-29") throw new Error("month end");
+if (requestFor("2024-02-29", "year", 1) !== "2025-02-28") throw new Error("leap day");
+if (requestFor("2024-03-31", "month", -1) !== "2024-02-29") throw new Error("reverse month end");
+if (requestFor("0012-01-01", "day", -1) !== "0012-01-01") throw new Error("minimum date");
+today = "2024-02-29";
+if (requestFor("2024-02-28", "day", 1) !== "2024-02-29") throw new Error("future clamp");
+today = "2024-03-01";
+if (requestFor("2024-02-29", "day", 1) !== "2024-03-01") throw new Error("today refresh");
+if (JSON.stringify(requests) !== JSON.stringify([
+  "2024-02-29", "2025-02-28", "2024-02-29", "0012-01-01", "2024-02-29", "2024-03-01"
+])) throw new Error(JSON.stringify(requests));
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_spa_is_served_from_fastapi(comparison_db):
     response = TestClient(create_app(comparison_db)).get("/")
 
@@ -486,7 +525,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "todayButton.addEventListener(\"click\"" in response.text
     assert "input.value = localToday();" in response.text
     assert "input.max = localToday()" in response.text
-    assert "return shifted > localToday() ? localToday() : shifted" in response.text
+    assert "function createDateNavigator" in response.text
+    assert "const dateNavigation = createDateNavigator" in response.text
     assert "Album runs" in response.text
     assert "Possible complete album play" in response.text
     assert "not a verified release tracklist" in response.text
