@@ -10,10 +10,7 @@ from pathlib import Path
 import sqlite3
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import click
 from dateutil.tz import resolve_imaginary
-
-from .config_utils import get_default_db_path
 
 UTC = dt.timezone.utc
 YEARS_TO_COMPARE = (0, 1, 5, 10)
@@ -221,43 +218,3 @@ def create_app(database: str | Path):
         }
 
     return app
-
-
-@click.command("this-day")
-@click.option(
-    "-d",
-    "--database",
-    type=click.Path(file_okay=True, dir_okay=False, path_type=Path),
-    default=None,
-    help="Database path (default: XDG data directory).",
-)
-@click.option(
-    "--host",
-    default="127.0.0.1",
-    show_default=True,
-    help="Interface to listen on. Non-local hosts expose your listening history.",
-)
-@click.option(
-    "--port",
-    type=click.IntRange(1, 65535),
-    default=8010,
-    show_default=True,
-)
-def this_day(database: Path | None, host: str, port: int) -> None:
-    """Compare this day with your scrobbles today and 1, 5, and 10 years ago."""
-    database = (database or Path(get_default_db_path())).expanduser()
-    if not database.is_file():
-        raise click.ClickException(
-            f"Database not found: {database}. Run `scrobbledb config init` first."
-        )
-    try:
-        import uvicorn
-
-        app = create_app(database)
-    except ImportError as error:
-        raise click.ClickException(
-            "The web app needs the 'this-day' extra. Install it with "
-            "`uv sync --extra this-day` or `pip install 'scrobbledb[this-day]'`."
-        ) from error
-    click.echo(f"Serving This Day in My Scrobbles at http://{host}:{port}/")
-    uvicorn.run(app, host=host, port=port, log_level="warning")

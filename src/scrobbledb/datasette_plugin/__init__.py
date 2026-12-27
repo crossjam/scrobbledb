@@ -23,6 +23,59 @@ from scrobbledb.datasette_plugin.readonly import (
     apply_read_only,
 )
 
+THIS_DAY_PREFIX = "/this-day"
+
+
+class ThisDayASGIRouter:
+    """Dispatch the SPA prefix to FastAPI, leaving all other paths to Datasette."""
+
+    def __init__(self, datasette_app, this_day_app):
+        self.datasette_app = datasette_app
+        self.this_day_app = this_day_app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope.get("type") != "http" or not (
+            path == THIS_DAY_PREFIX or path.startswith(THIS_DAY_PREFIX + "/")
+        ):
+            await self.datasette_app(scope, receive, send)
+            return
+
+        subpath = path[len(THIS_DAY_PREFIX) :] or "/"
+        mounted_scope = dict(scope)
+        mounted_scope["path"] = subpath
+        mounted_scope["root_path"] = (
+            scope.get("root_path", "").rstrip("/") + THIS_DAY_PREFIX
+        )
+        raw_path = scope.get("raw_path")
+        if raw_path is not None:
+            mounted_scope["raw_path"] = raw_path[len(THIS_DAY_PREFIX.encode()) :] or b"/"
+        await self.this_day_app(mounted_scope, receive, send)
+
+
+@hookimpl
+def asgi_wrapper(datasette):
+    """Mount the FastAPI SPA at /this-day/ without changing the Datasette port."""
+    database = next(
+        (db for db in datasette.databases.values() if getattr(db, "path", None)),
+        None,
+    )
+
+    def wrap(app):
+        if database is None:
+            return app
+        from scrobbledb.this_day import create_app
+
+        return ThisDayASGIRouter(app, create_app(database.path))
+
+    return wrap
+
+
+@hookimpl
+def top_homepage(datasette, request):
+    """Add a direct link to the mounted SPA on Datasette's homepage."""
+    return '<p><a href="/this-day/">This Day in My Scrobbles →</a></p>'
+
 
 @hookimpl
 def prepare_connection(conn):
@@ -41,7 +94,9 @@ def prepare_connection(conn):
 __all__ = [
     "add_read_only_database",
     "apply_read_only",
+    "asgi_wrapper",
     "prepare_connection",
     "register_sql_functions",
     "startup",
+    "top_homepage",
 ]

@@ -4,7 +4,7 @@
 
 **Keep a local, queryable copy of your Last.fm listening history.**
 
-A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI and MCP endpoint.
+A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI, MCP endpoint, and FastAPI-backed "This Day" SPA.
 
 Libre.fm support is entirely feasible, but it hasn’t been prioritized to date; the current setup guide focuses on Last.fm.
 
@@ -52,18 +52,11 @@ uv sync --extra serve
 uv run scrobbledb serve
 ```
 
-Open `http://127.0.0.1:8001/` for the read-only Datasette UI. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
+Open `http://127.0.0.1:8001/` for the read-only Datasette UI and `http://127.0.0.1:8001/this-day/` for the listening-history SPA. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
 
 ### This Day in My Scrobbles
 
-Compare today's scrobble count with the same calendar date from one, five, and ten years ago. The FastAPI-powered SPA includes a four-date count chart and listening summaries:
-
-```bash
-uv sync --extra this-day
-uv run scrobbledb this-day
-```
-
-Open the printed local address. The page uses your browser's timezone for calendar-day boundaries and listening-hour summaries. The server is read-only, has no authentication, and binds to localhost by default. See the [This Day command guide](docs/commands/this-day.md) for options.
+Compare today's scrobble count with the same calendar date from one, five, and ten years ago at `/this-day/` on the `serve` app's existing origin and port. The FastAPI-powered SPA includes a four-date count chart and listening summaries. It uses your browser's timezone for calendar-day boundaries. See the [This Day guide](docs/this-day.md).
 
 ## Export your data
 
@@ -89,7 +82,6 @@ Use `scrobbledb import` to bring in JSONL, CSV, or TSV. For custom analysis, `sc
 | [`stats`](docs/commands/stats.md) | Show totals and listening trends |
 | [`search`](docs/commands/search.md) / [`browse`](docs/commands/browse.md) | Search the library or open the terminal UI |
 | [`serve`](docs/commands/serve.md) | Start the read-only web UI and MCP server |
-| [`this-day`](docs/commands/this-day.md) | Compare today's listening with the same date 1, 5, and 10 years ago |
 | [`sql`](docs/commands/sql.md) | Inspect and query SQLite |
 | [`about`](docs/commands/about.md) / [`version`](docs/commands/version.md) | Show project or version information |
 

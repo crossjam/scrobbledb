@@ -28,7 +28,6 @@ from . import export as export_command
 from . import reconcile as reconcile_command
 from . import sync_history
 from . import serve as serve_command
-from . import this_day as this_day_command
 from .analytics_indexes import (
     INDEX_TARGETS,
     create_analytics_indexes,
@@ -161,9 +160,6 @@ cli.add_command(reconcile_command.reconcile)
 
 # Register serve command
 cli.add_command(serve_command.serve)
-
-# Register the "This Day in My Scrobbles" SPA.
-cli.add_command(this_day_command.this_day)
 
 # Register stats command group
 cli.add_command(stats_command.stats)

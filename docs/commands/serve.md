@@ -1,6 +1,6 @@
 # `scrobbledb serve`
 
-Browse and query your scrobbles in a web browser. `serve` starts a read-only [Datasette](https://datasette.io) server over your scrobbledb database, with stored queries for the analytics the CLI already provides and an MCP endpoint so AI assistants can ask about your listening history. It runs in the foreground until you press Ctrl+C. The default database path is the XDG data directory.
+Browse and query your scrobbles in a web browser. `serve` starts a read-only [Datasette](https://datasette.io) server over your scrobbledb database, with stored queries for the analytics the CLI already provides, the FastAPI-powered This Day SPA, and an MCP endpoint so AI assistants can ask about your listening history. It runs in the foreground until you press Ctrl+C. The default database path is the XDG data directory.
 
 ## Installation
 
@@ -29,8 +29,8 @@ Usage: scrobbledb serve [OPTIONS]
   Browse and query your scrobbles in a web browser.
 
   Starts a read-only Datasette web server over the database, with scrobbledb's
-  stored queries and an MCP endpoint for AI assistants. The server runs in the
-  foreground until interrupted with Ctrl+C.
+  stored queries, the This Day in My Scrobbles SPA, and an MCP endpoint for AI
+  assistants. The server runs in the foreground until interrupted with Ctrl+C.
 
   If --database is not specified, uses the default location in the XDG data
   directory.
@@ -59,6 +59,7 @@ The server prints where it is listening, and where the MCP endpoint is when it i
 
 ```text
 Serving scrobbledb at http://127.0.0.1:8001/
+This Day in My Scrobbles at http://127.0.0.1:8001/this-day/
 MCP endpoint at http://127.0.0.1:8001/-/mcp
 Press Ctrl+C to stop.
 ```
@@ -67,6 +68,7 @@ Press Ctrl+C to stop.
 
 - **Read-only access.** The database is opened read-only and the server refuses writes, including through the SQL box and the MCP `execute_sql` tool. The file is never changed. You can run it while `scrobbledb ingest` is writing in another terminal. The database uses SQLite's default rollback journal, so a query that lands in the instant an ingest commits can fail; running it again works.
 - **One database.** Only your scrobbledb database is served; there is no extra in-memory database.
+- **This Day in My Scrobbles.** Open `/this-day/` on the same host and port. The SPA charts today’s scrobble count beside the same date one, five, and ten years ago, with top-artist, top-track, and listening-hour summaries.
 - **Stored queries.** The database page lists queries that mirror the analytics commands: collection overview, play feed, plays by day, month and year, top artists, albums and tracks, artist, album and track lists and details, listening clock, weekday rollup, streaks, artist discovery dates and full-text search. Time-bounded queries take the same `since` and `until` values as the CLI, including natural language such as `last month`.
 - **Table descriptions and search.** Tables and columns carry descriptions, and full-text search over tracks is wired up as the `search` stored query.
 

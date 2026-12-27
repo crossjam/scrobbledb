@@ -187,9 +187,10 @@ def display_host(host: str) -> str:
 
 
 def announce(host: str, port: int) -> None:
-    """Print where the web UI and the MCP endpoint can be reached."""
+    """Print where the web UI, This Day SPA, and MCP endpoint can be reached."""
     base = f"http://{display_host(host)}:{port}"
     click.echo(f"Serving scrobbledb at {base}/")
+    click.echo(f"This Day in My Scrobbles at {base}/this-day/")
     if mcp_available():
         click.echo(f"MCP endpoint at {base}/-/mcp")
     else:
@@ -233,7 +234,8 @@ def serve(ctx, database, host, port):
     Browse and query your scrobbles in a web browser.
 
     Starts a read-only Datasette web server over the database, with
-    scrobbledb's stored queries and an MCP endpoint for AI assistants.
+    scrobbledb's stored queries, the This Day in My Scrobbles SPA, and an MCP
+    endpoint for AI assistants.
     The server runs in the foreground until interrupted with Ctrl+C.
 
     If --database is not specified, uses the default location in the XDG data
@@ -241,6 +243,7 @@ def serve(ctx, database, host, port):
     """
     try:
         import datasette.app  # noqa: F401
+        import fastapi  # noqa: F401
         import uvicorn  # noqa: F401
     except ImportError as e:
         raise click.ClickException(INSTALL_HINT) from e

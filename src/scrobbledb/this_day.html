@@ -212,7 +212,7 @@
         selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
       try {
         const query = new URLSearchParams({date: selected, timezone: zone});
-        const response = await fetch(`/api/this-day?${query}`);
+        const response = await fetch(`/this-day/api/this-day?${query}`);
         if (!response.ok) {
           const detail = (await response.json()).detail || "Could not load scrobble history.";
           throw new Error(detail);

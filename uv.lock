@@ -1957,13 +1957,10 @@ dev = [
 serve = [
     { name = "datasette" },
     { name = "datasette-mcp" },
+    { name = "fastapi" },
     { name = "opentelemetry-api" },
     { name = "pyjwt" },
     { name = "setuptools" },
-]
-this-day = [
-    { name = "fastapi" },
-    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -1993,7 +1990,7 @@ requires-dist = [
     { name = "datasette", marker = "extra == 'serve'", specifier = ">=1.0a49" },
     { name = "datasette-mcp", marker = "extra == 'serve'", specifier = ">=0.4" },
     { name = "dateparser", specifier = ">=1.1.0" },
-    { name = "fastapi", marker = "extra == 'this-day'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.115" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "loguru-config", git = "https://github.com/crossjam/loguru-config" },
     { name = "opentelemetry-api", marker = "extra == 'serve'", specifier = ">=1.45.2" },
@@ -2010,9 +2007,8 @@ requires-dist = [
     { name = "sqlite-utils", specifier = ">=4.0" },
     { name = "stamina", specifier = ">=24.2.0" },
     { name = "textual", specifier = ">=0.85.0" },
-    { name = "uvicorn", marker = "extra == 'this-day'", specifier = ">=0.30" },
 ]
-provides-extras = ["dev", "serve", "this-day"]
+provides-extras = ["dev", "serve"]
 
 [package.metadata.requires-dev]
 dev = [

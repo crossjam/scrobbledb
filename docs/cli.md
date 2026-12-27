@@ -32,7 +32,6 @@ For client setup and tool examples, see the [MCP guide](mcp.md).
 | `serve` | Browse and query scrobbles in a web browser, with an MCP endpoint | [Serve](commands/serve.md) |
 | `sql` | sqlite-utils passthrough commands | [SQL](commands/sql.md) |
 | `stats` | Overview, monthly, and yearly listening stats | [Stats](commands/stats.md) |
-| `this-day` | Compare today's listening with the same date 1, 5, and 10 years ago | [This Day](commands/this-day.md) |
 | `tracks` | Search tracks, view top tracks, and track details | [Tracks](commands/tracks.md) |
 | `about` | Display project metadata and default paths | [About](commands/about.md) |
 | `version` | Print the installed package version | [Version](commands/version.md) |

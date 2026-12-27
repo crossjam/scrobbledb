@@ -158,7 +158,32 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert response.status_code == 200
     assert "This Day in" in response.text
     assert 'id="summary-chart"' in response.text
-    assert "/api/this-day?" in response.text
+    assert "/this-day/api/this-day?" in response.text
+
+
+def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
+    from scrobbledb.serve import build_datasette
+
+    datasette = build_datasette(comparison_db)
+    try:
+        with TestClient(datasette.app()) as client:
+            homepage = client.get("/")
+            page = client.get("/this-day/")
+            summary = client.get(
+                "/this-day/api/this-day",
+                params={"date": "2026-06-15", "timezone": "America/Los_Angeles"},
+            )
+
+        assert homepage.status_code == 200
+        assert 'href="/this-day/"' in homepage.text
+        assert page.status_code == 200
+        assert 'id="summary-chart"' in page.text
+        assert summary.status_code == 200
+        assert [
+            item["years_ago"] for item in summary.json()["comparisons"]
+        ] == [0, 1, 5, 10]
+    finally:
+        datasette.close()
 
 
 def test_uninitialized_database_returns_helpful_error(tmp_path):
