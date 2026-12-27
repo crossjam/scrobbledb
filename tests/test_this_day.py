@@ -97,6 +97,28 @@ def test_api_summarizes_one_five_and_ten_years_ago_local_days(comparison_db):
     assert comparison_db.read_bytes() == before
 
 
+def test_api_whoami_requires_and_returns_exe_dev_proxy_identity(comparison_db):
+    client = TestClient(create_app(comparison_db))
+
+    unauthenticated = client.get("/api/whoami")
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.headers["cache-control"] == "private, no-store"
+
+    response = client.get(
+        "/api/whoami",
+        headers={
+            "X-ExeDev-UserID": "user-123",
+            "X-ExeDev-Email": "reader@example.test",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "user_id": "user-123",
+        "email": "reader@example.test",
+    }
+    assert response.headers["cache-control"] == "private, no-store"
+
+
 def test_day_detail_lists_local_scrobbles_and_splits_sessions(comparison_db):
     response = TestClient(create_app(comparison_db)).get(
         "/api/day",
@@ -1118,6 +1140,22 @@ def test_this_day_mount_enforces_datasette_permissions_before_database_reads(
             assert page.status_code == 200
             database_reads.clear()
             this_day_reads.clear()
+
+            identity = client.get(
+                "/this-day/api/whoami",
+                headers={
+                    **headers,
+                    "X-ExeDev-UserID": "user-123",
+                    "X-ExeDev-Email": "reader@example.test",
+                },
+            )
+            assert identity.status_code == 200
+            assert identity.json() == {
+                "user_id": "user-123",
+                "email": "reader@example.test",
+            }
+            assert identity.headers["cache-control"] == "private, no-store"
+            assert this_day_reads == []
 
             summary = client.get(requests[0][0], params=requests[0][1], headers=headers)
             assert summary.status_code == 200

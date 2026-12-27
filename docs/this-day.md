@@ -17,4 +17,11 @@ Consecutive plays with the same album title are grouped into album runs. A run w
 
 The app uses the same read-only database and listener as Datasette; the route does not start another service or change ports. It has no separate authentication, so keep `serve` local or behind an authenticated proxy.
 
+When served through exe.dev, `GET /this-day/api/whoami` reports the caller's
+proxy-provided `X-ExeDev-UserID` and optional `X-ExeDev-Email`. It returns
+`401` when no exe.dev user ID is present; a direct localhost request normally
+has no such header. This endpoint reports identity only and does not configure
+permissions for other Datasette routes. Trust these headers only when traffic
+reaches the app through the exe.dev proxy.
+
 See the [serve guide](commands/serve.md) for installation, the MCP endpoint, and server security.

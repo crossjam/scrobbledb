@@ -1,7 +1,5 @@
 """FastAPI-backed, read-only "This Day in Scrobbles" web app."""
 
-from __future__ import annotations
-
 import asyncio
 import datetime as dt
 from collections import Counter, defaultdict
@@ -509,8 +507,8 @@ def _sessionize_day(
 
 def create_app(database: str | Path, *, datasette_database=None):
     """Create a FastAPI application that only reads the selected database."""
-    from fastapi import FastAPI, HTTPException, Query
-    from fastapi.responses import HTMLResponse
+    from fastapi import FastAPI, HTTPException, Query, Request
+    from fastapi.responses import HTMLResponse, JSONResponse
 
     database_path = Path(database).expanduser().resolve()
     app = FastAPI(
@@ -544,6 +542,26 @@ def create_app(database: str | Path, *, datasette_database=None):
     def index():
         html = files("scrobbledb").joinpath("this_day.html").read_text(encoding="utf-8")
         return HTMLResponse(html)
+
+    @app.get("/api/whoami")
+    def whoami(request: Request):
+        """Report the exe.dev proxy identity forwarded for this request."""
+        user_id = request.headers.get("x-exedev-userid")
+        headers = {"Cache-Control": "private, no-store"}
+        if not user_id:
+            return JSONResponse(
+                {"detail": "No authenticated exe.dev identity was provided."},
+                status_code=401,
+                headers=headers,
+            )
+
+        return JSONResponse(
+            {
+                "user_id": user_id,
+                "email": request.headers.get("x-exedev-email"),
+            },
+            headers=headers,
+        )
 
     @app.get("/api/this-day")
     async def this_day(
