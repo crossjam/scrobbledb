@@ -954,6 +954,10 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/this-day?" in response.text
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
+    assert 'id="proxy-identity"' in response.text
+    assert 'id="proxy-identity-user-id"' in response.text
+    assert 'fetch("/this-day/api/whoami"' in response.text
+    assert "loadProxyIdentity();" in response.text
     assert "<p>Sessions split after" not in response.text
     assert "Sessions split after the ${gapDescription}" in response.text
     assert response.text.index('"session-explanation",') < response.text.index(
@@ -978,6 +982,58 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "const loadSelectedDay = createDayLoader(requestDayData);" in response.text
     assert "const SCROBBLES_PER_PAGE = 20;" in response.text
     assert '"play-pagination"' in response.text
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_displays_proxy_identity_and_handles_missing_identity(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    async function loadProxyIdentity()")
+    end = page.text.index("    function bindTodayButton", start)
+    loader = page.text[start:end]
+    script = f"""
+class FakeNode {{
+  constructor() {{ this.attributes = new Map(); this.textContent = ""; }}
+  setAttribute(name, value) {{ this.attributes.set(name, value); }}
+}}
+const panel = new FakeNode();
+const email = new FakeNode();
+const userId = new FakeNode();
+const elements = new Map([
+  ["#proxy-identity", panel],
+  ["#proxy-identity-email", email],
+  ["#proxy-identity-user-id", userId],
+]);
+const document = {{querySelector: (selector) => elements.get(selector)}};
+let response = {{
+  status: 200,
+  ok: true,
+  json: async () => ({{user_id: "owner-123", email: "owner@example.test"}}),
+}};
+const requests = [];
+globalThis.fetch = async (...args) => {{ requests.push(args); return response; }};
+{loader}
+await loadProxyIdentity();
+if (panel.attributes.get("data-state") !== "ready") throw new Error("identity not marked ready");
+if (email.textContent !== "owner@example.test") throw new Error(email.textContent);
+if (userId.textContent !== "User ID: owner-123") throw new Error(userId.textContent);
+if (requests[0][0] !== "/this-day/api/whoami" || requests[0][1].cache !== "no-store") {{
+  throw new Error(JSON.stringify(requests[0]));
+}}
+response = {{status: 401, ok: false, json: async () => ({{}})}};
+await loadProxyIdentity();
+if (panel.attributes.get("data-state") !== "unavailable") throw new Error("401 state");
+if (email.textContent !== "") throw new Error("stale email remained visible");
+if (userId.textContent !== "No exe.dev identity on this request") throw new Error(userId.textContent);
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
