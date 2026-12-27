@@ -629,6 +629,59 @@ if (JSON.stringify(events) !== JSON.stringify(["error:detail unavailable"])) thr
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_manual_detail_requests_render_success_and_failure(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    async function loadDayDetails")
+    end = page.text.index("    async function requestDayData", start)
+    loader = page.text[start:end]
+    script = f"""
+const zone = "UTC";
+const detailRequestState = {{id: 0}};
+let openDetailDate = null;
+{loader}
+class FakeNode {{
+  constructor() {{ this.children = []; this.attributes = new Map(); this.hidden = true; }}
+  setAttribute(name, value) {{ this.attributes.set(name, value); }}
+  replaceChildren(...children) {{ this.children = children; }}
+  scrollIntoView() {{}}
+}}
+const details = new FakeNode();
+const detailBody = new FakeNode();
+const detailTitle = new FakeNode();
+const sessionGap = {{value: "30"}};
+const element = (tag, className, text) => {{
+  const node = new FakeNode();
+  node.tag = tag;
+  node.className = className;
+  node.textContent = text;
+  return node;
+}};
+function renderSessions(data) {{ detailBody.replaceChildren(element("div", "sessions", data.selected)); }}
+const responses = [
+  {{ok: true, json: async () => ({{selected: "2026-06-15"}})}},
+  {{ok: false, json: async () => ({{detail: "detail unavailable"}})}},
+];
+let fetchCount = 0;
+globalThis.fetch = async () => responses[fetchCount++];
+await loadDayDetails("2026-06-15", false);
+if (detailBody.children[0].textContent !== "2026-06-15") throw new Error("successful manual request did not render");
+if (details.attributes.get("aria-busy") !== "false") throw new Error("success remained busy");
+await loadDayDetails("2026-06-16", false);
+if (detailBody.children[0].textContent !== "detail unavailable") throw new Error("failed manual request did not render error");
+if (details.attributes.get("aria-busy") !== "false") throw new Error("failure remained busy");
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_spa_today_button_selects_today_and_reloads(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200

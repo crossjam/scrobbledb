@@ -532,19 +532,19 @@
           gap_minutes: sessionGap.value,
         });
         const response = await fetch(`/this-day/api/day?${query}`);
-        if (requestId !== detailRequestId) return;
+        if (requestId !== detailRequestState.id) return;
         if (!response.ok) {
           const detail = (await response.json()).detail || "Could not load this day's scrobbles.";
           throw new Error(detail);
         }
         const data = await response.json();
-        if (requestId === detailRequestId) renderSessions(data);
+        if (requestId === detailRequestState.id) renderSessions(data);
       } catch (error) {
-        if (requestId === detailRequestId) {
+        if (requestId === detailRequestState.id) {
           detailBody.replaceChildren(element("p", "detail-empty", error.message || "Could not load this day's scrobbles."));
         }
       } finally {
-        if (requestId === detailRequestId) details.setAttribute("aria-busy", "false");
+        if (requestId === detailRequestState.id) details.setAttribute("aria-busy", "false");
       }
     }
     async function requestDayData(path, params) {
