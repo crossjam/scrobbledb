@@ -273,6 +273,7 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert 'id="session-gap"' in response.text
     assert 'Possible mix / set' in response.text
     assert "Named mix / set runs" in response.text
+    assert "loadDayDetails(currentDay.date, false)" in response.text
 
 
 def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
