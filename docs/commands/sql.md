@@ -21,8 +21,8 @@ using the sqlite-utils CLI. The database path defaults to
 the scrobbledb database in your XDG data directory (e.g.,
 $XDG_DATA_HOME/dev.pirateninja.scrobbledb/scrobbledb.db).
 
-To check if your database is initialized:
-  scrobbledb init --dry-run
+To see the database path:
+  scrobbledb config location
 
 Core Scrobble Data Tables:
   artists - Artist information (id, name)
@@ -45,7 +45,8 @@ Examples:
   scrobbledb sql rows plays --limit 20
 
   # Use a different database
-  scrobbledb sql query "SELECT * FROM users" --database /path/to/other.db
+  scrobbledb sql --database /path/to/other.db query "SELECT * FROM plays LIMIT
+  10"
 
 Options:
   -d, --database FILE  Database path (default: scrobbledb database in XDG data
