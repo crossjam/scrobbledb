@@ -201,7 +201,11 @@ def test_id_track_cluster_is_classified_as_high_confidence_mix(comparison_db):
                 "INSERT INTO albums (id, title, artist_id) VALUES (?, ?, ?)",
                 (album_id, "Untitled Compilation", artist_id),
             )
-            track_title = f"ID{index + 1}" if index < 2 else f"Track {index}"
+            track_title = (
+                f"ID{index + 1} (from the set) [Mixed]"
+                if index < 2
+                else f"Track {index}"
+            )
             conn.execute(
                 "INSERT INTO tracks (id, album_id, title) VALUES (?, ?, ?)",
                 (track_id, album_id, track_title),

@@ -25,7 +25,8 @@ MIX_WORDING = re.compile(
     re.IGNORECASE,
 )
 ID_TRACK_WORDING = re.compile(
-    r"^\s*ID(?:[\s-]*#?\s*\d+)?\s*$", re.IGNORECASE
+    r"^\s*ID(?:[\s-]*#?\s*\d+)?(?:\s*(?:\([^)]*\)|\[[^\]]*\]))*\s*$",
+    re.IGNORECASE,
 )
 MIN_KNOWN_ALBUM_TRACKS = 3
 
