@@ -274,26 +274,26 @@ def get_network(name: str, key: str, secret: str, session_key: str = None):
 
 def save_artist(db: Database, data: Dict):
     logger.debug("Saving artist: id={}, name={}", data.get("id"), data.get("name"))
-    db["artists"].upsert(data, pk="id", column_order=["id", "name"], not_null=["name"])
+    db.table("artists").upsert(data, pk="id", column_order=["id", "name"], not_null=["name"])
 
 
 def save_album(db: Database, data: Dict):
     logger.debug("Saving album: id={}, title={}, artist_id={}", data.get("id"), data.get("title"), data.get("artist_id"))
-    db["albums"].upsert(
+    db.table("albums").upsert(
         data, pk="id", foreign_keys=["artist_id"], not_null=["id", "artist_id", "title"]
     )
 
 
 def save_track(db: Database, data: Dict):
     logger.debug("Saving track: id={}, title={}, album_id={}", data.get("id"), data.get("title"), data.get("album_id"))
-    db["tracks"].upsert(
+    db.table("tracks").upsert(
         data, pk="id", foreign_keys=["album_id"], not_null=["id", "album_id", "title"]
     )
 
 
 def save_play(db: Database, data: Dict):
     logger.debug("Saving play: track_id={}, timestamp={}", data.get("track_id"), data.get("timestamp"))
-    db["plays"].upsert(data, pk=["timestamp", "track_id"], foreign_keys=["track_id"])
+    db.table("plays").upsert(data, pk=["timestamp", "track_id"], foreign_keys=["track_id"])
 
 
 def save_artists_batch(db: Database, artists: list):
@@ -301,7 +301,7 @@ def save_artists_batch(db: Database, artists: list):
     if not artists:
         return
     logger.debug("Saving batch of {} artists", len(artists))
-    db["artists"].upsert_all(
+    db.table("artists").upsert_all(
         artists, pk="id", column_order=["id", "name"], not_null=["name"]
     )
 
@@ -311,7 +311,7 @@ def save_albums_batch(db: Database, albums: list):
     if not albums:
         return
     logger.debug("Saving batch of {} albums", len(albums))
-    db["albums"].upsert_all(
+    db.table("albums").upsert_all(
         albums, pk="id", foreign_keys=["artist_id"], not_null=["id", "artist_id", "title"]
     )
 
@@ -321,7 +321,7 @@ def save_tracks_batch(db: Database, tracks: list):
     if not tracks:
         return
     logger.debug("Saving batch of {} tracks", len(tracks))
-    db["tracks"].upsert_all(
+    db.table("tracks").upsert_all(
         tracks, pk="id", foreign_keys=["album_id"], not_null=["id", "album_id", "title"]
     )
 
@@ -331,7 +331,7 @@ def save_plays_batch(db: Database, plays: list):
     if not plays:
         return
     logger.debug("Saving batch of {} plays", len(plays))
-    db["plays"].upsert_all(
+    db.table("plays").upsert_all(
         plays, pk=["timestamp", "track_id"], foreign_keys=["track_id"]
     )
 
@@ -365,7 +365,7 @@ def insert_plays_if_new(
         table_exists = db["plays"].exists()
 
     if not table_exists:
-        db["plays"].insert_all(
+        db.table("plays").insert_all(
             [
                 {"timestamp": timestamp, "track_id": track_id}
                 for timestamp, track_id in values
