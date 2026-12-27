@@ -558,6 +558,40 @@ if (JSON.stringify(details) !== JSON.stringify(["2026-06-16"])) throw new Error(
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_today_button_selects_today_and_reloads(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function bindTodayButton")
+    end = page.text.index("    let openDetailDate", start)
+    binding = page.text[start:end]
+    script = f"""
+{binding}
+class FakeTarget {{
+  constructor() {{ this.listeners = new Map(); this.value = ""; }}
+  addEventListener(type, listener) {{ this.listeners.set(type, listener); }}
+  dispatchEvent(event) {{ this.listeners.get(event.type)?.(event); }}
+}}
+const input = new FakeTarget();
+const button = new FakeTarget();
+const reloads = [];
+const today = "2026-06-15";
+bindTodayButton(input, button, () => today, () => reloads.push(input.value));
+input.value = "2026-06-14";
+button.dispatchEvent(new Event("click"));
+if (input.value !== today) throw new Error(`selected date: ${{input.value}}`);
+if (JSON.stringify(reloads) !== JSON.stringify([today])) throw new Error(JSON.stringify(reloads));
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
 def test_spa_date_navigation_clamps_calendar_boundaries(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200
@@ -704,9 +738,9 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "data-date-unit=\"year\"" in response.text
     assert 'id="today-button"' in response.text
     assert ".date-nav #today-button" in response.text
-    assert "todayButton.addEventListener(\"click\"" in response.text
-    assert "input.value = localToday();" in response.text
-    assert "input.max = localToday()" in response.text
+    assert "bindTodayButton(input, todayButton, localToday" in response.text
+    assert "inputElement.value = todayProvider();" in response.text
+    assert "input.max = today;" in response.text
     assert "function createDateNavigator" in response.text
     assert "const dateNavigation = createDateNavigator" in response.text
     assert "Album runs" in response.text

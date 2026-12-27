@@ -216,6 +216,13 @@
     const detailTitle = document.querySelector("#detail-title");
     const sessionGap = document.querySelector("#session-gap");
     const todayButton = document.querySelector("#today-button");
+    function bindTodayButton(inputElement, button, todayProvider, onChange) {
+      inputElement.addEventListener("change", onChange);
+      button.addEventListener("click", () => {
+        inputElement.value = todayProvider();
+        inputElement.dispatchEvent(new Event("change", {bubbles: true}));
+      });
+    }
     let openDetailDate = null;
     let detailRequestId = 0;
     function createDayLoader(request) {
@@ -588,13 +595,9 @@
         },
       });
     }
-    input.addEventListener("change", () => {
+    bindTodayButton(input, todayButton, localToday, () => {
       updateDateNavigation();
       loadDay();
-    });
-    todayButton.addEventListener("click", () => {
-      input.value = localToday();
-      input.dispatchEvent(new Event("change", {bubbles: true}));
     });
     document.querySelectorAll("[data-date-unit]").forEach((button) => {
       button.addEventListener("click", () => {
