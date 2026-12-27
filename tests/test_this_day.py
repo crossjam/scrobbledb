@@ -682,6 +682,7 @@ if (details.attributes.get("aria-busy") !== "false") throw new Error("failure re
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
 def test_spa_today_button_selects_today_and_reloads(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200
