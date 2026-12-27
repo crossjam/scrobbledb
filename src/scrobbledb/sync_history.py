@@ -76,7 +76,7 @@ def record_sync_run(
 ) -> None:
     """Append a completed sync and summarize changes to play rows."""
     ensure_sync_runs_table(db)
-    db["sync_runs"].insert(
+    db.table("sync_runs").insert(
         {
             "source": source,
             "operation": operation,
