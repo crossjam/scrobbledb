@@ -1074,13 +1074,16 @@ async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
     registered_plugin, analytics_db
 ):
     """
-    UTC midnight boundaries map to the right Eastern day in both DST seasons.
+    UTC midnight boundaries map correctly before and after the 2007 rule change.
 
-    Around the spring transition, 04:00 UTC changes from 23:00 EST to 00:00
-    EDT; around the fall transition, 05:00 UTC changes from 23:59 EDT to
-    00:00 EST. Each pair must split across local days.
+    The pairs include the pre-2007 calendar, the current calendar, and a future
+    year beyond the old hard-coded windows. Each pair must split across days.
     """
     transitions = [
+        ("2005-04-04T03:59:59+00:00", "t1"),
+        ("2005-04-04T04:00:00+00:00", "t2"),
+        ("2006-10-30T04:59:59+00:00", "t1"),
+        ("2006-10-30T05:00:00+00:00", "t2"),
         ("2024-03-11T03:59:59+00:00", "t1"),
         ("2024-03-11T04:00:00+00:00", "t2"),
         ("2024-11-04T04:59:59+00:00", "t1"),
@@ -1097,6 +1100,10 @@ async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
         ("2027-03-15T04:00:00+00:00", "t2"),
         ("2027-11-08T04:59:59+00:00", "t1"),
         ("2027-11-08T05:00:00+00:00", "t2"),
+        ("2028-07-02T03:59:59+00:00", "t1"),
+        ("2028-07-02T04:00:00+00:00", "t2"),
+        ("2028-11-06T04:59:59+00:00", "t1"),
+        ("2028-11-06T05:00:00+00:00", "t2"),
     ]
     db = sqlite_utils.Database(analytics_db)
     try:
@@ -1112,6 +1119,10 @@ async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
     counts = {row["day"]: row["n"] for row in rows}
 
     expected_days = (
+        "2005-04-03",
+        "2005-04-04",
+        "2006-10-29",
+        "2006-10-30",
         "2024-03-10",
         "2024-03-11",
         "2024-11-03",
@@ -1128,6 +1139,10 @@ async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
         "2027-03-15",
         "2027-11-07",
         "2027-11-08",
+        "2028-07-01",
+        "2028-07-02",
+        "2028-11-05",
+        "2028-11-06",
     )
     assert {day: counts[day] for day in expected_days} == dict.fromkeys(
         expected_days, 1
