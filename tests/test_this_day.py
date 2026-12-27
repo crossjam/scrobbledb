@@ -632,9 +632,16 @@ if (JSON.stringify(events) !== JSON.stringify(["error:detail unavailable"])) thr
 def test_spa_today_button_selects_today_and_reloads(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200
-    start = page.text.index("    function bindTodayButton")
-    end = page.text.index("    let openDetailDate", start)
-    binding = page.text[start:end]
+    binding_start = page.text.index("    function bindTodayButton")
+    binding_end = page.text.index("    let openDetailDate", binding_start)
+    binding = page.text[binding_start:binding_end]
+    registration_start = page.text.index(
+        "    bindTodayButton(input, todayButton, localToday, () => {"
+    )
+    registration_end = page.text.index(
+        '    document.querySelectorAll("[data-date-unit]")', registration_start
+    )
+    registration = page.text[registration_start:registration_end]
     script = f"""
 {binding}
 class FakeTarget {{
@@ -643,14 +650,19 @@ class FakeTarget {{
   dispatchEvent(event) {{ this.listeners.get(event.type)?.(event); }}
 }}
 const input = new FakeTarget();
-const button = new FakeTarget();
-const reloads = [];
+const todayButton = new FakeTarget();
+const events = [];
 const today = "2026-06-15";
-bindTodayButton(input, button, () => today, () => reloads.push(input.value));
+const localToday = () => today;
+function updateDateNavigation() {{ events.push(`navigation:${{input.value}}`); }}
+function loadDay() {{ events.push(`load:${{input.value}}`); }}
+{registration}
 input.value = "2026-06-14";
-button.dispatchEvent(new Event("click"));
+todayButton.dispatchEvent(new Event("click"));
 if (input.value !== today) throw new Error(`selected date: ${{input.value}}`);
-if (JSON.stringify(reloads) !== JSON.stringify([today])) throw new Error(JSON.stringify(reloads));
+if (JSON.stringify(events) !== JSON.stringify(["navigation:2026-06-15", "load:2026-06-15"])) {{
+  throw new Error(JSON.stringify(events));
+}}
 """
     result = subprocess.run(
         ["node", "--input-type=module"],
