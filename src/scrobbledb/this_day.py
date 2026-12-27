@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from dateutil.tz import resolve_imaginary
 
 UTC = dt.timezone.utc
+MAX_UTC = dt.datetime.max.replace(tzinfo=UTC)
 YEARS_TO_COMPARE = (0, 1, 5, 10)
 REQUIRED_TABLES = {"artists", "albums", "tracks", "plays"}
 MIX_WORDING = re.compile(
@@ -76,7 +77,12 @@ def _matching_plays(
     # contain naive or offset-bearing ISO strings. Fetch a safely widened,
     # indexable candidate range, then compare parsed instants below.
     candidate_since = (start_utc - dt.timedelta(days=2)).isoformat(timespec="seconds")
-    candidate_until = (end_utc + dt.timedelta(days=2)).isoformat(timespec="seconds")
+    # A date near datetime.max can have a valid local-day boundary, while the
+    # widened lookup range would otherwise overflow at its upper end.
+    candidate_end = min(end_utc, MAX_UTC - dt.timedelta(days=2))
+    candidate_until = (candidate_end + dt.timedelta(days=2)).isoformat(
+        timespec="seconds"
+    )
     rows = conn.execute(
         """
         SELECT

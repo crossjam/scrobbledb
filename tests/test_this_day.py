@@ -497,6 +497,26 @@ def test_api_rejects_maximum_date_without_server_error(comparison_db):
     assert detail_response.json()["detail"] == comparison_response.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    ("day", "timezone_name"),
+    [
+        ("9999-12-30", "UTC"),
+        ("9999-12-30", "Etc/GMT+12"),
+        ("9999-12-29", "Etc/GMT+12"),
+        ("9999-12-30", "Pacific/Kiritimati"),
+    ],
+)
+def test_near_maximum_dates_do_not_overflow(comparison_db, day, timezone_name):
+    client = TestClient(create_app(comparison_db))
+    params = {"date": day, "timezone": timezone_name}
+
+    comparison_response = client.get("/api/this-day", params=params)
+    detail_response = client.get("/api/day", params=params)
+
+    assert comparison_response.status_code == 200
+    assert detail_response.status_code == 200
+
+
 def test_day_detail_validates_session_gap(comparison_db):
     response = TestClient(create_app(comparison_db)).get(
         "/api/day",
