@@ -16,6 +16,7 @@ from dateutil.tz import resolve_imaginary
 
 UTC = dt.timezone.utc
 MAX_UTC = dt.datetime.max.replace(tzinfo=UTC)
+LOOKUP_PADDING = dt.timedelta(days=2)
 YEARS_TO_COMPARE = (0, 1, 5, 10)
 REQUIRED_TABLES = {"artists", "albums", "tracks", "plays"}
 MIX_WORDING = re.compile(
@@ -78,11 +79,15 @@ def _matching_plays(
     # indexable candidate range, then compare parsed instants below.
     candidate_since = (start_utc - dt.timedelta(days=2)).isoformat(timespec="seconds")
     # A date near datetime.max can have a valid local-day boundary, while the
-    # widened lookup range would otherwise overflow at its upper end.
-    candidate_end = min(end_utc, MAX_UTC - dt.timedelta(days=2))
-    candidate_until = (candidate_end + dt.timedelta(days=2)).isoformat(
-        timespec="seconds"
-    )
+    # widened lookup range would otherwise overflow at its upper end. Check
+    # before adding the padding: adding first and clamping afterwards is
+    # already too late for datetime.max.
+    if end_utc > MAX_UTC - LOOKUP_PADDING:
+        candidate_until = MAX_UTC.isoformat(timespec="seconds")
+    else:
+        candidate_until = (end_utc + LOOKUP_PADDING).isoformat(
+            timespec="seconds"
+        )
     rows = conn.execute(
         """
         SELECT
