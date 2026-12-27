@@ -464,6 +464,10 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
                 "/this-day/api/this-day",
                 params={"date": "9999-12-31", "timezone": "UTC"},
             )
+            maximum_date_detail = client.get(
+                "/this-day/api/day",
+                params={"date": "9999-12-31", "timezone": "UTC"},
+            )
 
         assert homepage.status_code == 200
         assert 'href="/this-day/"' in homepage.text
@@ -476,9 +480,11 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
         assert details.status_code == 200
         assert details.json()["play_count"] == 4
         assert maximum_date.status_code == 422
+        assert maximum_date_detail.status_code == 422
         assert maximum_date.json()["detail"] == (
             "Date must be earlier than 9999-12-31."
         )
+        assert maximum_date_detail.json()["detail"] == maximum_date.json()["detail"]
     finally:
         datasette.close()
 
