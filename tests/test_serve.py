@@ -375,10 +375,12 @@ def test_registration_is_idempotent(populated_db):
 # --------------------------------------------------------------------------
 
 
-def test_announce_prints_both_urls(capsys):
+def test_announce_prints_all_urls(capsys):
     serve_module.announce("127.0.0.1", 9000)
     out = capsys.readouterr().out
     assert "http://127.0.0.1:9000/" in out
+    assert "This Day in Scrobbles at http://127.0.0.1:9000/this-day/" in out
+    assert "http://127.0.0.1:9000/this-day/" in out
     assert "http://127.0.0.1:9000/-/mcp" in out
 
 

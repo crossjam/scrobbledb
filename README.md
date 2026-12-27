@@ -4,7 +4,7 @@
 
 **Keep a local, queryable copy of your Last.fm listening history.**
 
-A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI and MCP endpoint.
+A scrobble is a record of a track you played. scrobbledb downloads those records into SQLite so you can search your library, see what you listened to over time, and export your data. Use the CLI, the terminal browser, or the optional read-only Datasette web UI, MCP endpoint, and FastAPI-backed "This Day" SPA.
 
 Libre.fm support is entirely feasible, but it hasn’t been prioritized to date; the current setup guide focuses on Last.fm.
 
@@ -52,7 +52,11 @@ uv sync --extra serve
 uv run scrobbledb serve
 ```
 
-Open `http://127.0.0.1:8001/` for the read-only Datasette UI. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
+Open `http://127.0.0.1:8001/` for the read-only Datasette UI and `http://127.0.0.1:8001/this-day/` for the listening-history SPA. The MCP endpoint is `http://127.0.0.1:8001/-/mcp`. The `latest_sync` tool reports the most recent recorded sync and whether it added or removed plays—not when the last track was played. See the [MCP guide](docs/mcp.md) for client setup and tool examples, and the [serve guide](docs/commands/serve.md) for server options. The server has no built-in authentication; keep it local unless you have secured access.
+
+### This Day in Scrobbles
+
+Compare today's scrobble count with the same calendar date from one, five, and ten years ago at `/this-day/` on the `serve` app's existing origin and port. The FastAPI-powered SPA includes a four-date count chart, day/month/year navigation, and chronological scrobble lists grouped into sessions and album runs, with cautious local-track completeness and heuristic DJ-mix clues. It uses your browser's timezone for calendar-day boundaries. See the [This Day guide](docs/this-day.md).
 
 ## Export your data
 

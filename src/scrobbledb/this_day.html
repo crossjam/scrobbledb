@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101319">
+  <title>This Day in Scrobbles</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f4f1e9; --muted: #aaa9a3; --panel: #1a1d24; --line: #343741;
+      --lime: #d1f36b; --orange: #ff986c; --cyan: #70d8dc; --lavender: #b8a8ff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101319; color: var(--ink);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: radial-gradient(ellipse at 50% -25%, #323447 0, #101319 58%);
+    }
+    main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
+    .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
+    h1 { margin: 0 0 6px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
+    .title-block { flex: 1; }
+    .title-copy { text-align: center; }
+
+    .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
+    .date-controls { display: grid; justify-items: end; gap: 10px; }
+    input[type="date"] {
+      width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
+      color: var(--ink); background: #1a1d24; font: inherit; color-scheme: dark;
+    }
+    .date-nav { margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+    .date-nav-group { display: flex; gap: 4px; }
+    .date-nav button { padding: 7px 9px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--ink); background: #22252d; font: inherit; font-size: .73rem; cursor: pointer; }
+    .date-nav #today-button { border-color: #687c35; color: var(--lime); }
+    .date-nav button:hover, .date-nav button:focus-visible { border-color: var(--lime); outline: none; }
+    .date-nav button:disabled { opacity: .45; cursor: not-allowed; }
+    .rule { height: 1px; background: linear-gradient(90deg, var(--lime), #474957 28%, transparent); opacity: .65; margin: 30px 0 25px; }
+    .section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 17px; }
+    h2 { margin: 0; font-size: 1.08rem; letter-spacing: -.02em; }
+    .timezone, .status { color: var(--muted); font-size: .82rem; }
+    .comparison-chart { border: 1px solid var(--line); border-radius: 18px; background: #1a1d24cc; padding: 19px 22px 15px; margin-bottom: 17px; }
+    .chart-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; min-height: 166px; align-items: end; }
+    .chart-column { min-width: 0; height: 151px; display: grid; grid-template-rows: 22px 1fr 20px 18px; justify-items: center; }
+    .chart-value { color: var(--ink); font-size: .82rem; font-variant-numeric: tabular-nums; }
+    .chart-track { width: 100%; align-self: stretch; display: flex; justify-content: center; align-items: end; border-bottom: 1px solid #494b55; }
+    .chart-bar { width: min(46px, 60%); height: var(--height); min-height: 2px; border-radius: 6px 6px 0 0; background: var(--lime); }
+    .chart-column:nth-child(2) .chart-bar { background: var(--orange); }
+    .chart-column:nth-child(3) .chart-bar { background: var(--cyan); }
+    .chart-column:nth-child(4) .chart-bar { background: var(--lavender); }
+    .chart-label { align-self: end; color: #d5d2c9; font-size: .72rem; text-align: center; white-space: nowrap; }
+    .chart-date { color: var(--muted); font-size: .67rem; text-align: center; }
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
+    .card { --accent: var(--lime); overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #22252d, #191c22 72%); }
+    .card:nth-child(2) { --accent: var(--orange); }
+    .card:nth-child(3) { --accent: var(--cyan); }
+    .card:nth-child(4) { --accent: var(--lavender); }
+    .card-top { display: flex; justify-content: space-between; align-items: start; gap: 14px; padding: 21px 21px 16px; }
+    .year-tag { color: var(--accent); font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 750; }
+    .past-date { color: var(--muted); margin-top: 7px; font-size: .9rem; }
+    .count { color: var(--accent); font-size: 3.6rem; line-height: 1; font-weight: 750; letter-spacing: -.07em; white-space: nowrap; }
+    .count-label { text-align: right; color: var(--muted); font-size: .72rem; margin-top: 5px; }
+    .stats { display: flex; gap: 15px; padding: 0 21px 17px; color: var(--muted); font-size: .76rem; }
+    .stats strong { color: var(--ink); font-size: .9rem; margin-right: 4px; }
+    .drilldown { margin: 0 21px 17px; padding: 8px 11px; border: 1px solid #555965; border-radius: 9px; color: var(--ink); background: #262a32; font: inherit; font-size: .76rem; cursor: pointer; }
+    .drilldown:hover, .drilldown:focus-visible { border-color: var(--accent); outline: none; }
+    .card-body { border-top: 1px solid var(--line); padding: 16px 21px 20px; }
+    .subhead { color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .13em; font-weight: 700; margin: 0 0 10px; }
+    .top-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .9rem; }
+    .top-track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .top-track-count { flex: 0 0 auto; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .top-artist { color: var(--muted); margin-top: 5px; font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .artists { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 0; padding: 0; list-style: none; }
+    .artists li { border: 1px solid #3e414a; border-radius: 99px; padding: 5px 9px; color: #d5d2c9; font-size: .72rem; }
+    .bars { height: 67px; display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 3px; margin: 9px 0 4px; }
+    .bar { height: var(--height); min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--accent); opacity: .8; }
+    .hour-labels { display: flex; justify-content: space-between; color: #7f818a; font-size: .64rem; }
+    .empty { display: grid; min-height: 117px; align-content: center; color: var(--muted); font-size: .88rem; }
+    .message { margin: 26px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+    .message[hidden] { display: none; }
+    .details { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: #1a1d24e8; }
+    .details[hidden] { display: none; }
+    .detail-heading { display: flex; justify-content: space-between; align-items: start; gap: 18px; margin-bottom: 18px; }
+    .detail-controls { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    .detail-controls select, .close-details { padding: 8px 10px; border: 1px solid #4a4c57; border-radius: 9px; color: var(--ink); background: #22252d; font: inherit; }
+    .close-details { cursor: pointer; }
+    .sessions { display: grid; gap: 13px; }
+    .session { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #171a20; }
+    .session-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+    .session-time { font-size: .9rem; font-weight: 700; }
+    .session-meta { color: var(--muted); font-size: .75rem; }
+    .mix-badge { padding: 4px 8px; border: 1px solid #7062a0; border-radius: 99px; color: var(--lavender); font-size: .68rem; font-weight: 700; }
+    .mix-signals { display: grid; gap: 4px; padding: 9px 15px 0; color: #c8baff; font-size: .75rem; }
+    .mix-clusters { display: grid; gap: 7px; padding: 11px 15px 0; }
+    .mix-cluster { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
+    .mix-cluster-name { color: #e0d9ff; font-weight: 650; }
+    .album-clusters { display: grid; gap: 7px; padding: 11px 15px 0; }
+    .album-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; color: var(--muted); font-size: .75rem; }
+    .album-cluster-name { color: var(--ink); font-weight: 650; }
+    .album-complete-badge { padding: 4px 8px; border: 1px solid #687c35; border-radius: 99px; color: var(--lime); font-size: .68rem; font-weight: 700; }
+    .id-clue { color: #c8baff; font-size: .72rem; }
+    .session-explanation { margin: 0; padding: 11px 15px 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
+    .play-list { list-style: none; margin: 0; padding: 4px 15px 11px; }
+    .play-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 15px 0; color: var(--muted); font-size: .72rem; }
+    .play-page-button { padding: 5px 8px; border: 1px solid #4a4c57; border-radius: 7px; color: var(--ink); background: #22252d; font: inherit; cursor: pointer; }
+    .play-page-button:disabled { cursor: not-allowed; opacity: .45; }
+    .play-page-status { flex: 1; min-width: 120px; font-variant-numeric: tabular-nums; text-align: center; }
+    .play-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #2b2e36; }
+    .play-row:last-child { border-bottom: 0; }
+    .play-time { padding-top: 2px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+    .play-track { overflow: hidden; text-overflow: ellipsis; font-size: .86rem; font-weight: 650; }
+    .play-meta { overflow: hidden; margin-top: 3px; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-empty { padding: 18px 0 5px; color: var(--muted); font-size: .88rem; }
+    footer { margin-top: 26px; color: #777983; font-size: .76rem; text-align: center; }
+    @media (max-width: 800px) {
+      header { align-items: start; flex-direction: column; }
+      .title-block { flex: none; width: 100%; }
+      .date-control { width: min(100%, 300px); }
+      .date-controls { justify-items: start; width: 100%; }
+      .date-nav { justify-content: flex-start; }
+      .cards { grid-template-columns: 1fr; }
+      .card { display: grid; grid-template-columns: 1fr 1fr; }
+      .card-top { display: block; grid-column: 1; grid-row: 1; }
+      .count-wrap { margin-top: 23px; }
+      .count-label { text-align: left; }
+      .drilldown { grid-column: 1; grid-row: 2; justify-self: start; }
+      .stats { grid-column: 1; grid-row: 3; }
+      .card-body { grid-column: 2; grid-row: 1 / span 3; border-top: 0; border-left: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      main { width: min(100% - 24px, 440px); padding-top: 35px; }
+      .card { display: block; }
+      .count-wrap { position: absolute; right: 31px; margin-top: 2px; }
+      .card-top { position: relative; min-height: 105px; }
+      .drilldown { margin-top: 0; }
+      .stats { padding-top: 0; }
+      .card-body { border-top: 1px solid var(--line); border-left: 0; }
+      .date-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+      .date-nav-group { min-width: 0; }
+      .date-nav button { flex: 1; padding-inline: 5px; font-size: .68rem; }
+    }
+    @media (max-width: 600px) { .details { padding: 15px; } .detail-heading { flex-direction: column; } .detail-controls { flex-wrap: wrap; white-space: normal; } .close-details { align-self: end; } }
+    @media (prefers-reduced-motion: no-preference) { .card { animation: rise .35s ease-out both; } .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; } .card:nth-child(4) { animation-delay: .18s; } @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title-block">
+        <div class="title-copy">
+          <h1>This Day in Scrobbles</h1>
+          <div class="eyebrow">A little time travel for your ears</div>
+        </div>
+        <nav class="date-nav" aria-label="Change selected date">
+          <div class="date-nav-group" role="group" aria-label="Move by day">
+            <button type="button" data-date-unit="day" data-date-offset="-1" aria-label="Previous day">‹ Day</button>
+            <button type="button" data-date-unit="day" data-date-offset="1" aria-label="Next day">Day ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Move by month">
+            <button type="button" data-date-unit="month" data-date-offset="-1" aria-label="Previous month">‹ Month</button>
+            <button type="button" data-date-unit="month" data-date-offset="1" aria-label="Next month">Month ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Move by year">
+            <button type="button" data-date-unit="year" data-date-offset="-1" aria-label="Previous year">‹ Year</button>
+            <button type="button" data-date-unit="year" data-date-offset="1" aria-label="Next year">Year ›</button>
+          </div>
+          <div class="date-nav-group" role="group" aria-label="Go to today">
+            <button type="button" id="today-button" aria-label="Jump to today">Today</button>
+          </div>
+        </nav>
+      </div>
+      <div class="date-controls">
+        <label class="date-control" for="day">Choose a day
+        <input id="day" type="date" min="0012-01-01" autocomplete="off">
+        </label>
+      </div>
+    </header>
+    <div class="rule"></div>
+    <div class="section-title">
+      <h2 id="selected-label">Looking back</h2>
+      <span class="timezone" id="timezone-label"></span>
+    </div>
+    <p class="message" id="message" role="status" hidden></p>
+    <section class="comparison-chart" aria-labelledby="chart-title">
+      <div class="section-title">
+        <h2 id="chart-title">Scrobbles by date</h2>
+        <span class="status" id="chart-caption"></span>
+      </div>
+      <div class="chart-grid" id="summary-chart" role="img" aria-label="Scrobble count comparison chart" aria-busy="true"></div>
+    </section>
+    <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
+    <section class="details" id="day-details" aria-live="polite" aria-busy="false" hidden>
+      <div class="detail-heading">
+        <h2 id="detail-title">Scrobbles</h2>
+        <div class="detail-controls">
+          <label for="session-gap">New session after</label>
+          <select id="session-gap">
+            <option value="15">15 minutes</option>
+            <option value="20">20 minutes</option>
+            <option value="30" selected>30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">60 minutes</option>
+          </select>
+          <button class="close-details" id="close-details" type="button">Close</button>
+        </div>
+      </div>
+      <div class="detail-body" id="detail-body"></div>
+    </section>
+    <footer>Dates and listening hours use your browser’s local timezone.</footer>
+  </main>
+  <script>
+    const input = document.querySelector("#day");
+    const cards = document.querySelector("#cards");
+    const chart = document.querySelector("#summary-chart");
+    const message = document.querySelector("#message");
+    const details = document.querySelector("#day-details");
+    const detailBody = document.querySelector("#detail-body");
+    const detailTitle = document.querySelector("#detail-title");
+    const sessionGap = document.querySelector("#session-gap");
+    const todayButton = document.querySelector("#today-button");
+    function bindTodayButton(inputElement, button, todayProvider, onChange) {
+      inputElement.addEventListener("change", onChange);
+      button.addEventListener("click", () => {
+        inputElement.value = todayProvider();
+        inputElement.dispatchEvent(new Event("change", {bubbles: true}));
+      });
+    }
+    let openDetailDate = null;
+    const detailRequestState = {id: 0};
+    function createDayLoader(request, detailState = typeof detailRequestState !== "undefined" ? detailRequestState : {id: 0}) {
+      let requestId = 0;
+      return async function loadDay(selected, gap, handlers) {
+        const currentRequestId = ++requestId;
+        detailState.id += 1;
+        handlers.start();
+        let detailStarted = false;
+        let detailDate = null;
+        let currentDetailRequestId = null;
+        try {
+          const data = await request("this-day", {date: selected, timezone: zone});
+          if (currentRequestId !== requestId) return;
+          handlers.summary(data);
+          const currentDay = data.comparisons.find((item) => item.years_ago === 0);
+          if (!currentDay) return;
+          currentDetailRequestId = ++detailState.id;
+          detailStarted = true;
+          detailDate = currentDay.date;
+          handlers.detailStart(currentDay.date);
+          const detailsData = await request("day", {
+            date: currentDay.date,
+            timezone: zone,
+            gap_minutes: gap,
+          });
+          if (currentRequestId === requestId && currentDetailRequestId === detailState.id) {
+            handlers.details(detailsData, currentDay.date);
+          }
+        } catch (error) {
+          if (currentRequestId === requestId) {
+            if (detailStarted && currentDetailRequestId === detailState.id) handlers.detailError(error, detailDate);
+            else if (!detailStarted) handlers.error(error);
+          }
+        } finally {
+          if (currentRequestId === requestId) handlers.complete();
+        }
+      };
+    }
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    // Keep calendar arithmetic independent from the DOM so its boundary and
+    // leap-year behavior can be exercised without relying on HTML smoke tests.
+    function createDateNavigator(todayProvider) {
+      const minSupportedDate = "0012-01-01";
+      function utcCalendarDate(year, monthIndex, day) {
+        const value = new Date(0);
+        value.setUTCHours(0, 0, 0, 0);
+        value.setUTCFullYear(year, monthIndex, day);
+        return value;
+      }
+      function formatCalendarDate(value) {
+        return `${String(value.getUTCFullYear()).padStart(4, "0")}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+      }
+      function shift(selected, unit, offset) {
+        if (!selected) return selected;
+        const [year, month, day] = selected.split("-").map(Number);
+        const value = utcCalendarDate(year, month - 1, day);
+        if (unit === "day") {
+          value.setUTCDate(value.getUTCDate() + offset);
+        } else if (unit === "month") {
+          value.setUTCDate(1);
+          value.setUTCMonth(value.getUTCMonth() + offset);
+          const lastDay = utcCalendarDate(value.getUTCFullYear(), value.getUTCMonth() + 1, 0).getUTCDate();
+          value.setUTCDate(Math.min(day, lastDay));
+        } else {
+          const monthIndex = value.getUTCMonth();
+          value.setUTCDate(1);
+          value.setUTCFullYear(value.getUTCFullYear() + offset);
+          const lastDay = utcCalendarDate(value.getUTCFullYear(), monthIndex + 1, 0).getUTCDate();
+          value.setUTCDate(Math.min(day, lastDay));
+        }
+        const shifted = formatCalendarDate(value);
+        if (shifted < minSupportedDate) return selected;
+        return shifted > todayProvider() ? todayProvider() : shifted;
+      }
+      return {minSupportedDate, shift, today: todayProvider};
+    }
+    const dateNavigation = createDateNavigator(() => {
+      const now = new Date();
+      return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    });
+    const minSupportedDate = dateNavigation.minSupportedDate;
+    const localToday = dateNavigation.today;
+    const shiftCalendarDate = dateNavigation.shift;
+    input.min = minSupportedDate;
+    input.max = localToday();
+    input.value = localToday();
+    function updateDateNavigation() {
+      const today = localToday();
+      input.max = today;
+      for (const button of document.querySelectorAll("[data-date-unit]")) {
+        const shifted = shiftCalendarDate(
+          input.value,
+          button.dataset.dateUnit,
+          Number(button.dataset.dateOffset),
+        );
+        button.disabled = !input.value || shifted === input.value;
+      }
+    }
+    updateDateNavigation();
+    document.querySelector("#timezone-label").textContent = zone;
+    const element = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const idTrackLabel = (count) => `${count} ID-style ${count === 1 ? "track" : "tracks"}`;
+    function comparisonLabel(item, selected) {
+      if (item.years_ago === 0) return selected === localToday() ? "Today" : "Selected day";
+      return `${item.years_ago} ${item.years_ago === 1 ? "year" : "years"} ago`;
+    }
+    function renderCountChart(items, selected) {
+      chart.replaceChildren();
+      const max = Math.max(...items.map((item) => item.scrobbles), 1);
+      const parts = [];
+      for (const item of items) {
+        const label = comparisonLabel(item, selected);
+        const column = element("div", "chart-column");
+        column.append(element("span", "chart-value", item.scrobbles.toLocaleString()));
+        const track = element("div", "chart-track");
+        const bar = element("div", "chart-bar");
+        bar.style.setProperty("--height", `${item.scrobbles ? Math.max(3, item.scrobbles / max * 100) : 0}%`);
+        bar.title = `${label}: ${item.scrobbles.toLocaleString()} scrobbles`;
+        track.append(bar);
+        column.append(track, element("span", "chart-label", label));
+        column.append(element("span", "chart-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
+        chart.append(column);
+        parts.push(`${label}: ${item.scrobbles} scrobbles`);
+      }
+      chart.setAttribute("aria-label", `Scrobble count comparison. ${parts.join("; ")}.`);
+      document.querySelector("#chart-caption").textContent =
+        selected === localToday() ? "Today’s count is still in progress." : "Compare the same calendar date.";
+    }
+    function renderCard(item, selected) {
+      const card = element("article", "card");
+      const top = element("div", "card-top");
+      const heading = document.createElement("div");
+      heading.append(element("div", "year-tag", comparisonLabel(item, selected)));
+      heading.append(element("div", "past-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})));
+      top.append(heading);
+      const count = element("div", "count-wrap");
+      count.append(element("div", "count", item.scrobbles.toLocaleString()));
+      count.append(element("div", "count-label", "scrobbles"));
+      top.append(count);
+      card.append(top);
+      const drilldown = element("button", "drilldown", `Explore ${item.scrobbles.toLocaleString()} scrobbles`);
+      drilldown.type = "button";
+      drilldown.addEventListener("click", () => loadDayDetails(item.date));
+      card.append(drilldown);
+      const stats = element("div", "stats");
+      for (const [value, label] of [[item.unique_artists, "artists"], [item.unique_albums, "albums"], [item.unique_tracks, "tracks"]]) {
+        const span = document.createElement("span");
+        span.append(element("strong", "", value.toLocaleString()), document.createTextNode(label));
+        stats.append(span);
+      }
+      card.append(stats);
+      const body = element("div", "card-body");
+      if (!item.scrobbles) {
+        body.append(element("div", "empty", "No scrobbles found for this day."));
+      } else {
+        body.append(element("div", "subhead", "Most played"));
+        const track = item.top_tracks[0];
+        const topTrack = element("div", "top-track");
+        topTrack.append(element("span", "top-track-title", track.track));
+        topTrack.append(element("span", "top-track-count", `${track.plays}×`));
+        body.append(topTrack, element("div", "top-artist", track.artist));
+        if (item.top_artists.length) {
+          const artists = element("ul", "artists");
+          for (const artist of item.top_artists.slice(0, 4)) {
+            artists.append(element("li", "", `${artist.artist} · ${artist.plays}`));
+          }
+          body.append(artists);
+        }
+        body.append(element("div", "subhead", "Listening by hour"));
+        const bars = element("div", "bars");
+        const max = Math.max(...item.hourly_scrobbles, 1);
+        item.hourly_scrobbles.forEach((plays, hour) => {
+          const bar = element("div", "bar");
+          bar.style.setProperty("--height", `${Math.max(3, plays / max * 100)}%`);
+          bar.title = `${hour}:00 · ${plays} ${plays === 1 ? "scrobble" : "scrobbles"}`;
+          bars.append(bar);
+        });
+        body.append(bars);
+        const labels = element("div", "hour-labels");
+        for (const hour of [0, 6, 12, 18, 23]) labels.append(element("span", "", `${hour}:00`));
+        body.append(labels);
+      }
+      card.append(body);
+      return card;
+    }
+    const SCROBBLES_PER_PAGE = 20;
+    function getPlayPage(plays, requestedPage) {
+      const pageCount = Math.max(1, Math.ceil(plays.length / SCROBBLES_PER_PAGE));
+      const page = Math.max(1, Math.min(pageCount, Math.trunc(requestedPage) || 1));
+      const start = (page - 1) * SCROBBLES_PER_PAGE;
+      const pagePlays = plays.slice(start, start + SCROBBLES_PER_PAGE);
+      return {page, pageCount, start, end: start + pagePlays.length, plays: pagePlays};
+    }
+    function renderSessions(data) {
+      detailBody.replaceChildren();
+      if (!data.sessions.length) {
+        detailBody.append(element("p", "detail-empty", "No scrobbles found for this day."));
+        return;
+      }
+      const sessionList = element("div", "sessions");
+      const timeFormatter = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+      let explanationAdded = false;
+      for (const session of data.sessions) {
+        const section = element("section", "session");
+        const heading = element("div", "session-heading");
+        const start = timeFormatter.format(new Date(session.start));
+        const end = timeFormatter.format(new Date(session.end));
+        heading.append(element("span", "session-time", `Session ${session.number} · ${start}${start === end ? "" : `–${end}`}`));
+        heading.append(element("span", "session-meta", `${session.play_count} ${session.play_count === 1 ? "play" : "plays"} · ${session.unique_artists} artists · ${session.unique_albums} albums`));
+        if (session.median_gap_minutes !== null) {
+          heading.append(element("span", "session-meta", `median gap ${session.median_gap_minutes} min`));
+        }
+        if (session.high_confidence_mix) {
+          heading.append(element("span", "mix-badge", "Likely DJ mix / set · high confidence"));
+        } else if (session.possible_mix) {
+          heading.append(element("span", "mix-badge", "Possible mix / set"));
+        }
+        section.append(heading);
+        const mixClusters = session.mix_clusters || [];
+        if (mixClusters.length) {
+          const clusters = element("div", "mix-clusters");
+          clusters.append(element("div", "subhead", "DJ mix / set clusters"));
+          for (const cluster of mixClusters) {
+            const start = timeFormatter.format(new Date(cluster.start));
+            const end = timeFormatter.format(new Date(cluster.end));
+            const row = element("div", "mix-cluster");
+            row.append(element("span", "mix-cluster-name", cluster.name));
+            const uniqueTracks = cluster.unique_tracks ?? cluster.play_count;
+            row.append(element("span", "", `${cluster.play_count} plays · ${uniqueTracks} unique tracks · ${start}–${end}`));
+            if (cluster.known_track_count) {
+              row.append(element("span", "", `${uniqueTracks}/${cluster.known_track_count} locally known tracks`));
+            }
+            if (cluster.id_track_count) {
+              row.append(element("span", "id-clue", idTrackLabel(cluster.id_track_count)));
+            }
+            if (cluster.mix_evidence) {
+              row.append(element("span", "id-clue", cluster.mix_evidence));
+            }
+            clusters.append(row);
+          }
+          section.append(clusters);
+        }
+        const albumClusters = session.album_clusters || [];
+        if (albumClusters.length) {
+          const clusters = element("div", "album-clusters");
+          clusters.append(element("div", "subhead", "Album runs"));
+          for (const cluster of albumClusters) {
+            const start = timeFormatter.format(new Date(cluster.start));
+            const end = timeFormatter.format(new Date(cluster.end));
+            const row = element("div", "album-cluster");
+            row.append(element("span", "album-cluster-name", cluster.name));
+            row.append(element("span", "", `${cluster.play_count} plays · ${cluster.unique_tracks} unique / ${cluster.known_track_count} tracks known locally · ${start}–${end}`));
+            if (cluster.id_track_count) {
+              row.append(element("span", "id-clue", `${idTrackLabel(cluster.id_track_count)} · possible mix clue`));
+            }
+            if (cluster.possible_complete_album) {
+              row.append(element("span", "album-complete-badge", "Possible complete album play"));
+            }
+            clusters.append(row);
+          }
+          section.append(clusters);
+        }
+        if (session.mix_signals.length) {
+          const signals = element("div", "mix-signals");
+          for (const signal of session.mix_signals) {
+            signals.append(element("div", "", `${signal.kind === "metadata" ? "Metadata clue" : "Sequence clue"}: ${signal.detail}`));
+          }
+          section.append(signals);
+        }
+        if (!explanationAdded) {
+          const gapDescription = Number.isInteger(data.gap_minutes)
+            ? `${data.gap_minutes}-minute inactivity gap`
+            : "selected inactivity gap";
+          section.append(element(
+            "p",
+            "session-explanation",
+            `Sessions split after the ${gapDescription}. Explicit DJ/set wording, multiple ID-style tracks, or one ID in a long, varied, fast cluster raise mix confidence; an isolated ID is only a clue. A possible complete album play means all distinct tracks (at least three) currently known under that title appear in the run; this is not a verified release tracklist.`,
+          ));
+          explanationAdded = true;
+        }
+        const list = element("ol", "play-list");
+        const firstPage = getPlayPage(session.plays, 1);
+        let currentPage = 1;
+        let previousButton = null;
+        let nextButton = null;
+        let pageStatus = null;
+        let pagination = null;
+        if (firstPage.pageCount > 1) {
+          pagination = element("nav", "play-pagination");
+          pagination.setAttribute("aria-label", `Scrobble list pages for session ${session.number}`);
+          previousButton = element("button", "play-page-button", "‹ Previous");
+          previousButton.type = "button";
+          previousButton.setAttribute("aria-label", "Previous page of scrobbles");
+          pageStatus = element("span", "play-page-status");
+          pageStatus.setAttribute("aria-live", "polite");
+          nextButton = element("button", "play-page-button", "Next ›");
+          nextButton.type = "button";
+          nextButton.setAttribute("aria-label", "Next page of scrobbles");
+          pagination.append(previousButton, pageStatus, nextButton);
+        }
+        function renderPlayPage(requestedPage) {
+          const page = getPlayPage(session.plays, requestedPage);
+          currentPage = page.page;
+          list.replaceChildren();
+          for (const play of page.plays) {
+            const item = element("li", "play-row");
+            const time = element("time", "play-time", timeFormatter.format(new Date(play.timestamp)));
+            time.dateTime = play.timestamp;
+            const copy = element("div", "play-copy");
+            copy.append(element("div", "play-track", play.track));
+            copy.append(element("div", "play-meta", `${play.artist} · ${play.album}`));
+            item.append(time, copy);
+            list.append(item);
+          }
+          if (pageStatus) {
+            pageStatus.textContent = `Showing ${page.start + 1}–${page.end} of ${session.plays.length} · Page ${page.page} of ${page.pageCount}`;
+            previousButton.disabled = page.page === 1;
+            nextButton.disabled = page.page === page.pageCount;
+          }
+        }
+        if (pagination) {
+          previousButton.addEventListener("click", () => renderPlayPage(currentPage - 1));
+          nextButton.addEventListener("click", () => renderPlayPage(currentPage + 1));
+        }
+        renderPlayPage(1);
+        if (pagination) section.append(pagination);
+        section.append(list);
+        sessionList.append(section);
+      }
+      detailBody.append(sessionList);
+    }
+    async function loadDayDetails(day, shouldScroll = true) {
+      const requestId = ++detailRequestState.id;
+      openDetailDate = day;
+      details.hidden = false;
+      details.setAttribute("aria-busy", "true");
+      detailTitle.textContent = `Scrobbles · ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})}`;
+      detailBody.replaceChildren(element("p", "detail-empty", "Loading scrobbles…"));
+      if (shouldScroll) details.scrollIntoView({behavior: "smooth", block: "start"});
+      try {
+        const query = new URLSearchParams({
+          date: day,
+          timezone: zone,
+          gap_minutes: sessionGap.value,
+        });
+        const response = await fetch(`/this-day/api/day?${query}`);
+        if (requestId !== detailRequestState.id) return;
+        if (!response.ok) {
+          const detail = (await response.json()).detail || "Could not load this day's scrobbles.";
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        if (requestId === detailRequestState.id) renderSessions(data);
+      } catch (error) {
+        if (requestId === detailRequestState.id) {
+          detailBody.replaceChildren(element("p", "detail-empty", error.message || "Could not load this day's scrobbles."));
+        }
+      } finally {
+        if (requestId === detailRequestState.id) details.setAttribute("aria-busy", "false");
+      }
+    }
+    async function requestDayData(path, params) {
+      const query = new URLSearchParams(params);
+      const endpoint = path === "this-day" ? "/this-day/api/this-day?" : "/this-day/api/day?";
+      const response = await fetch(`${endpoint}${query}`);
+      if (!response.ok) {
+        const detail = (await response.json()).detail || "Could not load scrobble history.";
+        throw new Error(detail);
+      }
+      return response.json();
+    }
+    const loadSelectedDay = createDayLoader(requestDayData);
+    function loadDay() {
+      const selected = input.value > localToday() ? localToday() : input.value;
+      input.value = selected;
+      const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric"});
+      document.querySelector("#selected-label").textContent =
+        selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
+      cards.replaceChildren();
+      chart.replaceChildren();
+      message.hidden = true;
+      loadSelectedDay(selected, sessionGap.value, {
+        start: () => {
+          cards.setAttribute("aria-busy", "true");
+          chart.setAttribute("aria-busy", "true");
+          details.hidden = true;
+          openDetailDate = null;
+          detailRequestState.id += 1;
+        },
+        summary: (data) => {
+          renderCountChart(data.comparisons, selected);
+          for (const comparison of data.comparisons) cards.append(renderCard(comparison, selected));
+        },
+        detailStart: (day) => {
+          openDetailDate = day;
+          details.hidden = false;
+          details.setAttribute("aria-busy", "true");
+          detailTitle.textContent = `Scrobbles · ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})}`;
+          detailBody.replaceChildren(element("p", "detail-empty", "Loading scrobbles…"));
+        },
+        details: (data, day) => {
+          if (openDetailDate !== day) return;
+          renderSessions(data);
+          details.setAttribute("aria-busy", "false");
+        },
+        error: (error) => {
+          message.textContent = error.message || "Could not load scrobble history.";
+          message.hidden = false;
+        },
+        detailError: (error, day) => {
+          if (openDetailDate !== day) return;
+          detailBody.replaceChildren(element("p", "detail-empty", error.message || "Could not load this day's scrobbles."));
+          details.setAttribute("aria-busy", "false");
+        },
+        complete: () => {
+          cards.setAttribute("aria-busy", "false");
+          chart.setAttribute("aria-busy", "false");
+        },
+      });
+    }
+    bindTodayButton(input, todayButton, localToday, () => {
+      updateDateNavigation();
+      loadDay();
+    });
+    document.querySelectorAll("[data-date-unit]").forEach((button) => {
+      button.addEventListener("click", () => {
+        input.value = shiftCalendarDate(
+          input.value,
+          button.dataset.dateUnit,
+          Number(button.dataset.dateOffset),
+        );
+        input.dispatchEvent(new Event("change", {bubbles: true}));
+      });
+    });
+    sessionGap.addEventListener("change", () => {
+      if (openDetailDate) loadDayDetails(openDetailDate);
+    });
+    document.querySelector("#close-details").addEventListener("click", () => {
+      details.hidden = true;
+      openDetailDate = null;
+      detailRequestState.id += 1;
+    });
+    loadDay();
+  </script>
+</body>
+</html>

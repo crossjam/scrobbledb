@@ -14,7 +14,14 @@ re-exported, because two submodules have something to put on every connection
 and pluggy accepts only one implementation per module per hook.
 """
 
+import json
+
 from datasette import hookimpl
+from datasette.plugins import pm
+from datasette.resources import DatabaseResource, TableResource
+from datasette.tokens import TokenInvalid
+from datasette.utils import await_me_maybe
+from datasette.utils.asgi import Request, asgi_send
 
 from scrobbledb.datasette_plugin.functions import register_sql_functions
 from scrobbledb.datasette_plugin.queries import startup
@@ -22,6 +29,176 @@ from scrobbledb.datasette_plugin.readonly import (
     add_read_only_database,
     apply_read_only,
 )
+
+THIS_DAY_PREFIX = "/this-day"
+
+
+class ThisDayASGIRouter:
+    """Dispatch the SPA prefix to FastAPI, leaving all other paths to Datasette."""
+
+    def __init__(
+        self, datasette_app, this_day_app, datasette, database, required_tables
+    ):
+        self.datasette_app = datasette_app
+        self.this_day_app = this_day_app
+        self.datasette = datasette
+        self.database = database
+        self.required_tables = required_tables
+
+    async def _send_private(self, send, message):
+        if message["type"] == "http.response.start":
+            headers = [
+                (key, value)
+                for key, value in message.get("headers", [])
+                if key.lower() not in {b"cache-control", b"vary"}
+            ]
+            vary = {
+                part.strip().lower(): part.strip()
+                for key, value in message.get("headers", [])
+                if key.lower() == b"vary"
+                for part in value.split(b",")
+                if part.strip()
+            }
+            for name in (b"Cookie", b"Authorization", b"Origin"):
+                vary.setdefault(name.lower(), name)
+            headers.extend(
+                [
+                    (b"cache-control", b"private, no-store"),
+                    (b"vary", b", ".join(sorted(vary.values(), key=bytes.lower))),
+                ]
+            )
+            message = dict(message, headers=headers)
+        await send(message)
+
+    async def _authorize(self, scope, receive, send):
+        request_scope = scope
+        if (
+            self.datasette.setting("force_https_urls")
+            and scope.get("type") == "http"
+            and scope.get("scheme") != "https"
+        ):
+            request_scope = dict(scope, scheme="https")
+        request = Request(
+            request_scope,
+            receive,
+            max_post_body_bytes=self.datasette.setting("max_post_body_bytes"),
+        )
+        actor = None
+        token_invalid = False
+        try:
+            actor_results = pm.hook.actor_from_request(
+                datasette=self.datasette, request=request
+            )
+        except TokenInvalid:
+            actor_results = []
+            token_invalid = True
+        for result in actor_results:
+            try:
+                result = await await_me_maybe(result)
+            except TokenInvalid:
+                token_invalid = True
+                continue
+            if result and actor is None:
+                actor = result
+
+        if token_invalid:
+            await asgi_send(
+                send,
+                json.dumps({"detail": "Invalid authentication token."}),
+                status=401,
+                headers={"WWW-Authenticate": "Bearer"},
+                content_type="application/json",
+            )
+            return False, None, request_scope
+
+        actor = actor or scope.get("actor") or None
+        request_scope = dict(request_scope, actor=actor)
+        request.scope = request_scope
+        checks = [
+            ("view-instance", None),
+            (
+                "view-database",
+                DatabaseResource(database=self.database.name),
+            ),
+        ]
+        checks.extend(
+            (
+                "view-table",
+                TableResource(database=self.database.name, table=table),
+            )
+            for table in sorted(self.required_tables)
+        )
+        for action, resource in checks:
+            if not await self.datasette.allowed(
+                action=action, resource=resource, actor=actor
+            ):
+                await asgi_send(
+                    send,
+                    json.dumps({"detail": "Forbidden"}),
+                    status=403,
+                    content_type="application/json",
+                )
+                return False, actor, request_scope
+        return True, actor, request_scope
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope.get("type") != "http" or not (
+            path == THIS_DAY_PREFIX or path.startswith(THIS_DAY_PREFIX + "/")
+        ):
+            await self.datasette_app(scope, receive, send)
+            return
+
+        async def send_private(message):
+            await self._send_private(send, message)
+
+        authorized, actor, request_scope = await self._authorize(
+            scope, receive, send_private
+        )
+        if not authorized:
+            return
+
+        subpath = path[len(THIS_DAY_PREFIX) :] or "/"
+        mounted_scope = dict(request_scope)
+        mounted_scope["path"] = subpath
+        mounted_scope["actor"] = actor
+        mounted_scope["root_path"] = (
+            scope.get("root_path", "").rstrip("/") + THIS_DAY_PREFIX
+        )
+        raw_path = scope.get("raw_path")
+        if raw_path is not None:
+            mounted_scope["raw_path"] = raw_path[len(THIS_DAY_PREFIX.encode()) :] or b"/"
+        await self.this_day_app(mounted_scope, receive, send_private)
+
+
+@hookimpl
+def asgi_wrapper(datasette):
+    """Mount the FastAPI SPA at /this-day/ without changing the Datasette port."""
+    database = next(
+        (db for db in datasette.databases.values() if getattr(db, "path", None)),
+        None,
+    )
+
+    def wrap(app):
+        if database is None:
+            return app
+        from scrobbledb.this_day import REQUIRED_TABLES, create_app
+
+        return ThisDayASGIRouter(
+            app,
+            create_app(database.path, datasette_database=database),
+            datasette,
+            database,
+            REQUIRED_TABLES,
+        )
+
+    return wrap
+
+
+@hookimpl
+def top_homepage(datasette, request):
+    """Add a direct link to the mounted SPA on Datasette's homepage."""
+    return '<p><a href="/this-day/">This Day in Scrobbles →</a></p>'
 
 
 @hookimpl
@@ -41,7 +218,9 @@ def prepare_connection(conn):
 __all__ = [
     "add_read_only_database",
     "apply_read_only",
+    "asgi_wrapper",
     "prepare_connection",
     "register_sql_functions",
     "startup",
+    "top_homepage",
 ]

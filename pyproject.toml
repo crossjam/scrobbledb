@@ -49,6 +49,7 @@ dev = [
 serve = [
     "datasette>=1.0a49",
     "datasette-mcp>=0.4",
+    "fastapi>=0.115",
     # Transitive security floors for published `serve` installs.
     "pyjwt>=2.15.0",
     "opentelemetry-api>=1.45.2",
@@ -76,13 +77,15 @@ dev = [
     "datasette>=1.0a49",
     "datasette-mcp>=0.4",
     "pytest-asyncio>=0.23.0",
+    "fastapi>=0.115",
+    "httpx>=0.27",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-scrobbledb = ["default_loguru_config.toml"]
+scrobbledb = ["default_loguru_config.toml", "this_day.html"]
 "scrobbledb.datasette_plugin" = ["*.yaml", "*.json"]
 
 [tool.uv]
