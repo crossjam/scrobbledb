@@ -1020,6 +1020,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert 'id="proxy-identity"' in response.text
     assert 'id="proxy-identity-user-id"' not in response.text
     assert "User ID:" not in response.text
+    assert ".identity-panel { display: flex;" in response.text
+    assert "text-overflow: ellipsis; white-space: nowrap;" in response.text
     assert 'fetch("/this-day/api/whoami"' in response.text
     assert "loadProxyIdentity();" in response.text
     assert "<p>Sessions split after" not in response.text
