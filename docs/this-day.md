@@ -27,8 +27,8 @@ The app uses the same read-only database and listener as Datasette; the route do
 When served through exe.dev, `GET /this-day/api/whoami` reports the caller's
 proxy-provided `X-ExeDev-UserID` and optional `X-ExeDev-Email`. It returns
 `401` when no exe.dev user ID is present; a direct localhost request normally
-has no such header. The page displays the returned email and user ID in its
-header. This reports identity only and does not configure permissions for
+has no such header. The page displays the returned email in its header. This
+reports identity only and does not configure permissions for
 other Datasette routes. Trust these headers only when traffic reaches the app
 through the exe.dev proxy.
 

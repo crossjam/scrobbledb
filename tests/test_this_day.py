@@ -1018,7 +1018,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
     assert 'id="proxy-identity"' in response.text
-    assert 'id="proxy-identity-user-id"' in response.text
+    assert 'id="proxy-identity-user-id"' not in response.text
+    assert "User ID:" not in response.text
     assert 'fetch("/this-day/api/whoami"' in response.text
     assert "loadProxyIdentity();" in response.text
     assert "<p>Sessions split after" not in response.text
@@ -1061,11 +1062,9 @@ class FakeNode {{
 }}
 const panel = new FakeNode();
 const email = new FakeNode();
-const userId = new FakeNode();
 const elements = new Map([
   ["#proxy-identity", panel],
   ["#proxy-identity-email", email],
-  ["#proxy-identity-user-id", userId],
 ]);
 const document = {{querySelector: (selector) => elements.get(selector)}};
 let response = {{
@@ -1079,7 +1078,6 @@ globalThis.fetch = async (...args) => {{ requests.push(args); return response; }
 await loadProxyIdentity();
 if (panel.attributes.get("data-state") !== "ready") throw new Error("identity not marked ready");
 if (email.textContent !== "owner@example.test") throw new Error(email.textContent);
-if (userId.textContent !== "User ID: owner-123") throw new Error(userId.textContent);
 if (requests[0][0] !== "/this-day/api/whoami" || requests[0][1].cache !== "no-store") {{
   throw new Error(JSON.stringify(requests[0]));
 }}
@@ -1087,7 +1085,6 @@ response = {{status: 401, ok: false, json: async () => ({{}})}};
 await loadProxyIdentity();
 if (panel.attributes.get("data-state") !== "unavailable") throw new Error("401 state");
 if (email.textContent !== "") throw new Error("stale email remained visible");
-if (userId.textContent !== "No exe.dev identity on this request") throw new Error(userId.textContent);
 """
     result = subprocess.run(
         ["node", "--input-type=module"],

@@ -30,7 +30,6 @@
     .identity-panel { display: grid; gap: 4px; width: min(100%, 320px); padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #1a1d24cc; }
     .identity-label { color: var(--cyan); font-size: .64rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
     .identity-email { color: var(--ink); font-size: .78rem; overflow-wrap: anywhere; }
-    .identity-id { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .7rem; line-height: 1.45; overflow-wrap: anywhere; user-select: all; }
     .identity-panel[data-state="unavailable"], .identity-panel[data-state="error"] { border-style: dashed; }
     .identity-email:empty { display: none; }
     input[type="date"] {
@@ -211,7 +210,6 @@
         <div class="identity-panel" id="proxy-identity" data-state="loading" role="status" aria-live="polite">
           <span class="identity-label">exe.dev identity</span>
           <span class="identity-email" id="proxy-identity-email"></span>
-          <code class="identity-id" id="proxy-identity-user-id">Checking…</code>
         </div>
       </div>
     </header>
@@ -280,13 +278,11 @@
     async function loadProxyIdentity() {
       const panel = document.querySelector("#proxy-identity");
       const email = document.querySelector("#proxy-identity-email");
-      const userId = document.querySelector("#proxy-identity-user-id");
       try {
         const response = await fetch("/this-day/api/whoami", {cache: "no-store"});
         if (response.status === 401) {
           panel.setAttribute("data-state", "unavailable");
           email.textContent = "";
-          userId.textContent = "No exe.dev identity on this request";
           return;
         }
         if (!response.ok) throw new Error("Identity check failed");
@@ -296,11 +292,9 @@
         }
         panel.setAttribute("data-state", "ready");
         email.textContent = typeof identity.email === "string" ? identity.email : "";
-        userId.textContent = `User ID: ${identity.user_id}`;
       } catch {
         panel.setAttribute("data-state", "error");
         email.textContent = "";
-        userId.textContent = "Identity check unavailable";
       }
     }
     function bindTodayButton(inputElement, button, todayProvider, onChange) {
