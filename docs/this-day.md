@@ -11,6 +11,13 @@ Open `http://127.0.0.1:8001/this-day/`, or append `/this-day/` to the URL of you
 
 The selected date defaults to today in the browser's timezone, and that day's detail panel opens automatically. Use the previous/next day, month, and year buttons to move the selected date; month and year changes clamp to the last valid day when needed, and navigation cannot go beyond today. Leap-day comparisons fall back to February 28 in non-leap years. Today's count is marked as in progress. The endpoint uses the browser's IANA timezone for local-day boundaries, including daylight-saving changes.
 
+The page also includes a month-at-a-glance activity chart from the same local
+database. Use its month controls to browse daily totals; choose any day through
+today to make it the selected date. Monthly totals, average plays per elapsed
+day, peak day, and days played are shown in the browser's timezone. The current
+month is counted through today, while earlier months use the full calendar
+month.
+
 Choose **Explore scrobbles** on any comparison card to see that date's plays in chronological order. The detail view groups them into listening sessions; change the inactivity gap to split or combine sessions. Long scrobble lists paginate inline, with at most 20 plays per page in each session.
 
 Consecutive plays with the same album title are grouped into album runs. A run with at least three locally known tracks is marked as a possible complete album play when it includes every distinct track currently stored under that title. That local catalog may be incomplete and album titles can be ambiguous, so this is not a verified release tracklist. DJ/set wording is grouped and named separately. Multiple `ID`-style tracks, or one `ID` in a long, varied, fast album run, raise the cluster to a high-confidence DJ-mix/set clue; an isolated `ID` remains a clue, not a classification. These are still heuristics: scrobbledb does not store track duration, source/device, track order, or a mix identifier.

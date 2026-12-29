@@ -97,6 +97,69 @@ def test_api_summarizes_one_five_and_ten_years_ago_local_days(comparison_db):
     assert comparison_db.read_bytes() == before
 
 
+def test_month_api_counts_local_days_across_dst_and_month_boundaries(populated_db):
+    additions = [
+        ("2025-03-01T07:59:59+00:00", "t1"),  # February locally
+        ("2025-03-01T08:00:00+00:00", "t1"),  # March 1 local midnight
+        ("2025-03-10T06:59:59+00:00", "t2"),  # March 9, 23:59:59 PDT
+        ("2025-03-10T07:00:00+00:00", "t3"),  # March 10 local midnight
+        ("2025-04-01T06:59:59+00:00", "t4"),  # March 31, 23:59:59 PDT
+        ("2025-04-01T07:00:00+00:00", "t5"),  # April locally
+        ("2025-03-01T12:00:00+05:00", "t1"),  # February locally, offset timestamp
+    ]
+    with sqlite3.connect(populated_db) as conn:
+        conn.executemany(
+            "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)", additions
+        )
+
+    response = TestClient(create_app(populated_db)).get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "America/Los_Angeles"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["timezone"] == "America/Los_Angeles"
+    assert data["year"] == 2025
+    assert data["month"] == 3
+    assert len(data["days"]) == 31
+    assert [day for day, count in enumerate(data["days"], start=1) if count] == [
+        1,
+        9,
+        10,
+        31,
+    ]
+    assert data["total"] == 4
+    assert data["days_played"] == 4
+
+
+def test_month_api_rejects_invalid_month_timezone_and_malformed_timestamp(
+    comparison_db,
+):
+    client = TestClient(create_app(comparison_db))
+    invalid_month = client.get(
+        "/api/month", params={"year": 2025, "month": 13, "timezone": "UTC"}
+    )
+    invalid_timezone = client.get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "Mars/Olympus_Mons"},
+    )
+    with sqlite3.connect(comparison_db) as conn:
+        conn.execute(
+            "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+            ("2025-03-15Tnot-a-timestamp", "t1"),
+        )
+    malformed = client.get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "UTC"},
+    )
+
+    assert invalid_month.status_code == 422
+    assert invalid_timezone.status_code == 422
+    assert malformed.status_code == 503
+    assert malformed.json()["detail"] == "Database contains a malformed scrobble timestamp."
+
+
 def test_api_whoami_requires_and_returns_exe_dev_proxy_identity(comparison_db):
     client = TestClient(create_app(comparison_db))
 

@@ -403,6 +403,12 @@ async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
 
         this_day = await ds.client.get("/this-day/")
         assert this_day.status_code == 200, this_day.text
+        month_chart = await ds.client.get(
+            "/this-day/api/month",
+            params={"year": 2025, "month": 3, "timezone": "America/Los_Angeles"},
+        )
+        assert month_chart.status_code == 200, month_chart.text
+        assert len(month_chart.json()["days"]) == 31
     finally:
         ds.close()
 
