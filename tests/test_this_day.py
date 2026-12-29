@@ -1051,6 +1051,57 @@ def test_spa_is_served_from_fastapi(comparison_db):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_comparison_chart_shows_each_scrobble_year(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function comparisonLabel")
+    end = page.text.index("    function renderCard", start)
+    renderer = page.text[start:end]
+    script = """
+class FakeNode {
+  constructor() {
+    this.children = [];
+    this.style = {setProperty() {}};
+    this.attributes = {};
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+}
+const chart = new FakeNode();
+const caption = new FakeNode();
+const document = {querySelector: () => caption};
+const element = (tag, className, text) => {
+  const node = new FakeNode();
+  node.className = className;
+  node.textContent = text;
+  return node;
+};
+const localToday = () => "2026-12-29";
+__RENDERER__
+renderCountChart([
+  {years_ago: 0, date: "2026-12-29", scrobbles: 8},
+  {years_ago: 1, date: "2025-12-29", scrobbles: 6},
+  {years_ago: 5, date: "2021-12-29", scrobbles: 4},
+  {years_ago: 10, date: "2016-12-29", scrobbles: 2},
+], "2026-12-29");
+const years = chart.children.map((column) => column.children.at(-1).textContent);
+if (JSON.stringify(years) !== JSON.stringify(["2026", "2025", "2021", "2016"])) {
+  throw new Error(JSON.stringify(years));
+}
+"""
+    script = script.replace("__RENDERER__", renderer)
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
 def test_spa_displays_proxy_identity_and_handles_missing_identity(comparison_db):
     page = TestClient(create_app(comparison_db)).get("/")
     assert page.status_code == 200

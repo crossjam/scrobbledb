@@ -522,17 +522,18 @@
       const parts = [];
       for (const item of items) {
         const label = comparisonLabel(item, selected);
+        const year = item.date.slice(0, 4);
         const column = element("div", "chart-column");
         column.append(element("span", "chart-value", item.scrobbles.toLocaleString()));
         const track = element("div", "chart-track");
         const bar = element("div", "chart-bar");
         bar.style.setProperty("--height", `${item.scrobbles ? Math.max(3, item.scrobbles / max * 100) : 0}%`);
-        bar.title = `${label}: ${item.scrobbles.toLocaleString()} scrobbles`;
+        bar.title = `${label} (${year}): ${item.scrobbles.toLocaleString()} scrobbles`;
         track.append(bar);
         column.append(track, element("span", "chart-label", label));
-        column.append(element("span", "chart-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
+        column.append(element("span", "chart-date", year));
         chart.append(column);
-        parts.push(`${label}: ${item.scrobbles} scrobbles`);
+        parts.push(`${label} (${year}): ${item.scrobbles} scrobbles`);
       }
       chart.setAttribute("aria-label", `Scrobble count comparison. ${parts.join("; ")}.`);
       document.querySelector("#chart-caption").textContent =
