@@ -263,7 +263,12 @@ async def main(path):
     ds = serve.build_datasette(path)
     await ds.invoke_startup()
     pm.check_pending()
-    index = await ds.client.get("/")
+    index = await ds.client.get("/", follow_redirects=False)
+    assert index.status_code == 307
+    assert index.headers["location"] == "/this-day/"
+    landing = await ds.client.get(index.headers["location"])
+    assert landing.status_code == 200
+    assert 'id="summary-chart"' in landing.text
     mcp = await ds.client.get("/-/mcp")
     print("index", index.status_code, "mcp", mcp.status_code)
     serve.announce("127.0.0.1", 9000)
@@ -286,7 +291,7 @@ def test_server_starts_and_says_so_when_mcp_support_is_absent(mcp_db):
     )
 
     assert result.returncode == 0, result.stderr
-    assert "index 200 mcp 404" in result.stdout
+    assert "index 307 mcp 404" in result.stdout
     assert "MCP endpoint unavailable" in result.stdout
     assert "Serving scrobbledb at http://127.0.0.1:9000/" in result.stdout
 
