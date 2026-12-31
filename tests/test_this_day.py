@@ -1149,13 +1149,13 @@ if (email.textContent !== "") throw new Error("stale email remained visible");
     assert result.returncode == 0, result.stderr
 
 
-def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
+def test_spa_is_mounted_on_datasette_and_root_redirects_to_it(comparison_db):
     from scrobbledb.serve import build_datasette
 
     datasette = build_datasette(comparison_db)
     try:
         with TestClient(datasette.app()) as client:
-            homepage = client.get("/")
+            homepage = client.get("/", follow_redirects=False)
             page = client.get("/this-day/")
             summary = client.get(
                 "/this-day/api/this-day",
@@ -1193,8 +1193,8 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
                 for day, timezone_name in near_maximum_dates
             ]
 
-        assert homepage.status_code == 200
-        assert 'href="/this-day/"' in homepage.text
+        assert homepage.status_code == 307
+        assert homepage.headers["location"] == "/this-day/"
         assert page.status_code == 200
         assert 'id="summary-chart"' in page.text
         assert summary.status_code == 200

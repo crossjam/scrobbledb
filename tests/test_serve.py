@@ -356,16 +356,21 @@ async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
     database_name = Path(populated_db).stem
     ds = serve_module.build_datasette(populated_db)
     public_routes = {
-        "view-instance": "/",
         "view-database": f"/{database_name}",
         "view-table": f"/{database_name}/plays.json?_size=1",
         "view-query": f"/{database_name}/overview.json",
         "daily_scrobbles": f"/{database_name}/daily_scrobbles.json",
     }
-    assert len(public_routes) >= 5
+    assert len(public_routes) >= 4
 
     try:
         await ds.invoke_startup()
+        root = await ds.client.get("/", follow_redirects=False)
+        assert root.status_code == 307
+        assert root.headers["location"] == "/this-day/"
+        landing_page = await ds.client.get(root.headers["location"])
+        assert landing_page.status_code == 200
+
         for headers in (
             {},
             {"X-ExeDev-UserID": "another-user"},

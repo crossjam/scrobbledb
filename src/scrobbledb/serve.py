@@ -194,7 +194,7 @@ def display_host(host: str) -> str:
 def announce(host: str, port: int) -> None:
     """Print where the web UI, This Day SPA, and MCP endpoint can be reached."""
     base = f"http://{display_host(host)}:{port}"
-    click.echo(f"Serving scrobbledb at {base}/")
+    click.echo(f"Serving scrobbledb at {base}/ (opens This Day in Scrobbles)")
     click.echo(f"This Day in Scrobbles at {base}/this-day/")
     if mcp_available():
         click.echo(f"MCP endpoint at {base}/-/mcp")

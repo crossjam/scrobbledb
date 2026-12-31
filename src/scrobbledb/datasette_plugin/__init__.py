@@ -21,7 +21,7 @@ from datasette.plugins import pm
 from datasette.resources import DatabaseResource, TableResource
 from datasette.tokens import TokenInvalid
 from datasette.utils import await_me_maybe
-from datasette.utils.asgi import Request, asgi_send
+from datasette.utils.asgi import Request, asgi_send, asgi_send_redirect
 
 from scrobbledb.datasette_plugin.config import MCP_PUBLIC_ACTOR_ID
 from scrobbledb.datasette_plugin.functions import register_sql_functions
@@ -35,7 +35,7 @@ THIS_DAY_PREFIX = "/this-day"
 
 
 class ThisDayASGIRouter:
-    """Dispatch the SPA prefix to FastAPI, leaving all other paths to Datasette."""
+    """Route the server root to the SPA and dispatch its prefix to FastAPI."""
 
     def __init__(
         self, datasette_app, this_day_app, datasette, database, required_tables
@@ -144,6 +144,18 @@ class ThisDayASGIRouter:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
+        if (
+            scope.get("type") == "http"
+            and path == "/"
+            and scope.get("method") in {"GET", "HEAD"}
+        ):
+            await asgi_send_redirect(
+                send,
+                self.datasette.urls.path(f"{THIS_DAY_PREFIX}/"),
+                status=307,
+            )
+            return
+
         if scope.get("type") != "http" or not (
             path == THIS_DAY_PREFIX or path.startswith(THIS_DAY_PREFIX + "/")
         ):
