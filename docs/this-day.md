@@ -1,6 +1,6 @@
 # This Day in Scrobbles
 
-The FastAPI-powered single-page app is served by `scrobbledb serve` at `/this-day/` on the same host and port as Datasette and MCP. No second server or port is needed.
+The FastAPI-powered single-page app is served by `scrobbledb serve` at `/this-day/` on the same host and port as Datasette and MCP. Its header includes a **Browse local Datasette** link to the active database browser. No second server or port is needed.
 
 ```bash
 uv sync --extra serve

@@ -1018,6 +1018,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
     assert 'id="proxy-identity"' in response.text
+    assert 'id="datasette-link"' in response.text
+    assert 'href="__DATASETTE_URL__" hidden' in response.text
     assert 'id="proxy-identity-user-id"' not in response.text
     assert "User ID:" not in response.text
     assert ".identity-panel { display: flex;" in response.text
@@ -1197,6 +1199,9 @@ def test_spa_is_mounted_on_datasette_and_root_redirects_to_it(comparison_db):
         assert homepage.headers["location"] == "/this-day/"
         assert page.status_code == 200
         assert 'id="summary-chart"' in page.text
+        assert f'href="/{comparison_db.stem}/"' in page.text
+        assert 'id="datasette-link"' in page.text
+        assert 'href="__DATASETTE_URL__" hidden' not in page.text
         assert summary.status_code == 200
         assert [
             item["years_ago"] for item in summary.json()["comparisons"]

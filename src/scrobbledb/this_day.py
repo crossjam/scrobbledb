@@ -4,6 +4,7 @@ import asyncio
 import datetime as dt
 from collections import Counter, defaultdict
 from contextlib import closing
+from html import escape as escape_html
 from importlib.resources import files
 from pathlib import Path
 import re
@@ -587,6 +588,15 @@ def create_app(database: str | Path, *, datasette_database=None):
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index():
         html = files("scrobbledb").joinpath("this_day.html").read_text(encoding="utf-8")
+        if datasette_database is not None:
+            database_url = datasette_database.ds.urls.database(
+                datasette_database.name
+            )
+            database_url = escape_html(f"{database_url.rstrip('/')}/", quote=True)
+            html = html.replace(
+                'href="__DATASETTE_URL__" hidden',
+                f'href="{database_url}"',
+            )
         return HTMLResponse(html)
 
     @app.get("/api/whoami")

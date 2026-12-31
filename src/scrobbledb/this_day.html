@@ -20,6 +20,9 @@
     }
     main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
     .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    .datasette-link { display: inline-block; margin-top: 9px; padding: 6px 10px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--cyan); background: #1a1d24cc; font-size: .76rem; text-decoration: none; }
+    .datasette-link:hover, .datasette-link:focus-visible { border-color: var(--cyan); outline: none; }
+    .datasette-link[hidden] { display: none; }
     header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
     h1 { margin: 0 0 6px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
     .title-block { flex: 1; }
@@ -184,6 +187,7 @@
         <div class="title-copy">
           <h1>This Day in Scrobbles</h1>
           <div class="eyebrow">A little time travel for your ears</div>
+          <a class="datasette-link" id="datasette-link" href="__DATASETTE_URL__" hidden>Browse local Datasette ↗</a>
         </div>
         <nav class="date-nav" aria-label="Change selected date">
           <div class="date-nav-group" role="group" aria-label="Move by day">
