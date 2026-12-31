@@ -15,6 +15,7 @@ and pluggy accepts only one implementation per module per hook.
 """
 
 import json
+from html import escape as escape_html
 
 from datasette import hookimpl
 from datasette.plugins import pm
@@ -232,6 +233,19 @@ def top_homepage(datasette, request):
 
 
 @hookimpl
+def top_database(datasette, request, database):
+    """Promote the listening-history SPA on each served database page."""
+    href = escape_html(str(datasette.urls.path(f"{THIS_DAY_PREFIX}/")), quote=True)
+    return (
+        '<aside class="message-info" role="note">'
+        "<p><strong>Explore your listening history.</strong> "
+        "Compare this date with past years and browse monthly activity.</p>"
+        f'<p><a href="{href}"><strong>Open This Day in Scrobbles →</strong></a></p>'
+        "</aside>"
+    )
+
+
+@hookimpl
 def prepare_connection(conn):
     """
     Everything a served connection needs, in the one order that works.
@@ -253,5 +267,6 @@ __all__ = [
     "prepare_connection",
     "register_sql_functions",
     "startup",
+    "top_database",
     "top_homepage",
 ]

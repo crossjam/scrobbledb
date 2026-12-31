@@ -414,6 +414,13 @@ async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
         )
         assert month_chart.status_code == 200, month_chart.text
         assert len(month_chart.json()["days"]) == 31
+        database_home = await ds.client.get(f"/{database_name}")
+        assert database_home.status_code == 200, database_home.text
+        assert 'class="message-info"' in database_home.text
+        assert 'href="/this-day/"' in database_home.text
+        assert "Compare this date with past years and browse monthly activity." in (
+            database_home.text
+        )
     finally:
         ds.close()
 
