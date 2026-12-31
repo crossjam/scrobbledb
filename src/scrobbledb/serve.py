@@ -126,9 +126,14 @@ def build_datasette(path):
 
     register_plugin()
     name = Path(path).stem
+    config = plugin_config.load_config(name)
+    # The normal Datasette SQL route is denied to anonymous and proxy-auth
+    # actors. actor_from_request grants this synthetic actor only on /-/mcp,
+    # keeping Hermes' unauthenticated, read-only MCP tools available.
+    config["allow_sql"] = {"id": plugin_config.MCP_PUBLIC_ACTOR_ID}
     ds = Datasette(
         metadata=plugin_config.load_metadata(name),
-        config=plugin_config.load_config(name),
+        config=config,
     )
     # Datasette adds an empty `_memory` database to any instance built without
     # files. Dropping it first leaves the scrobbledb database as the only one
@@ -189,7 +194,7 @@ def display_host(host: str) -> str:
 def announce(host: str, port: int) -> None:
     """Print where the web UI, This Day SPA, and MCP endpoint can be reached."""
     base = f"http://{display_host(host)}:{port}"
-    click.echo(f"Serving scrobbledb at {base}/")
+    click.echo(f"Serving scrobbledb at {base}/ (opens This Day in Scrobbles)")
     click.echo(f"This Day in Scrobbles at {base}/this-day/")
     if mcp_available():
         click.echo(f"MCP endpoint at {base}/-/mcp")

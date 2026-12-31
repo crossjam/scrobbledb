@@ -10,9 +10,9 @@ added, and the floor on how many there are catches the opposite failure, a
 fixture that finds no tools and so checks nothing.
 
 The in-memory MCP client carries no HTTP request, so the caller is anonymous.
-Permission tests therefore deny `execute-sql` to everyone in the database's
-config. One test at the end goes over real HTTP against a live `scrobbledb
-serve`.
+Curated tools require database visibility but not the general-purpose SQL
+permission. Tests also cover the public MCP HTTP route, whose read-only SQL
+tool is allowed separately from Datasette's blocked SQL endpoint.
 """
 
 import contextlib
@@ -26,6 +26,7 @@ pytest.importorskip("datasette")
 pytest.importorskip("pytest_asyncio")
 pytest.importorskip("datasette_mcp")
 
+import httpx2  # noqa: E402
 import sqlite_utils  # noqa: E402
 from mcp import Client  # noqa: E402
 
@@ -262,7 +263,12 @@ async def main(path):
     ds = serve.build_datasette(path)
     await ds.invoke_startup()
     pm.check_pending()
-    index = await ds.client.get("/")
+    index = await ds.client.get("/", follow_redirects=False)
+    assert index.status_code == 307
+    assert index.headers["location"] == "/this-day/"
+    landing = await ds.client.get(index.headers["location"])
+    assert landing.status_code == 200
+    assert 'id="summary-chart"' in landing.text
     mcp = await ds.client.get("/-/mcp")
     print("index", index.status_code, "mcp", mcp.status_code)
     serve.announce("127.0.0.1", 9000)
@@ -285,7 +291,7 @@ def test_server_starts_and_says_so_when_mcp_support_is_absent(mcp_db):
     )
 
     assert result.returncode == 0, result.stderr
-    assert "index 200 mcp 404" in result.stdout
+    assert "index 307 mcp 404" in result.stdout
     assert "MCP endpoint unavailable" in result.stdout
     assert "Serving scrobbledb at http://127.0.0.1:9000/" in result.stdout
 
@@ -460,7 +466,7 @@ async def test_latest_sync_returns_the_latest_run_and_change_counts(mcp_db):
 
 
 @pytest.mark.asyncio
-async def test_every_domain_tool_is_refused_without_execute_sql(mcp_db, monkeypatch):
+async def test_every_domain_tool_works_without_execute_sql(mcp_db, monkeypatch):
     async with mcp_session(
         mcp_db, {"allow_sql": False}, monkeypatch=monkeypatch
     ) as (client, ds):
@@ -470,21 +476,17 @@ async def test_every_domain_tool_is_refused_without_execute_sql(mcp_db, monkeypa
 
         assert len(outcomes) >= len(REQUIRED_CATEGORIES)
         for name, result in outcomes.items():
-            assert result.is_error, f"{name} ran for a caller without execute-sql"
-            assert "permission to execute SQL" in result.content[0].text, name
-        assert reads.count == 0, "a refused tool still reached the database"
+            assert not result.is_error, f"{name}: {result.content[0].text}"
+        assert reads.count > 0, "no curated tool reached the database"
 
 
 @pytest.mark.asyncio
 async def test_every_domain_tool_is_refused_without_view_database(mcp_db, monkeypatch):
     """
-    Visibility is a guarantee of its own: a caller who may not see a database
-    must not query it even if SQL execution would be allowed.
+    A caller who may not view a database cannot query it through curated tools.
 
-    Datasette's config cannot isolate it -- denying `view-database` there denies
-    `execute-sql` too, so a config-only test would pass with this check deleted.
-    So only the `view-database` answer is withdrawn, at the `allowed()` call,
-    and everything else stays real.
+    Only the `view-database` answer is withdrawn at the `allowed()` call, so
+    this verifies the production authorization seam before any database reads.
     """
     async with mcp_session(mcp_db) as (client, ds):
         real_allowed = ds.allowed
@@ -506,8 +508,6 @@ async def test_every_domain_tool_is_refused_without_view_database(mcp_db, monkey
     assert "view-database" in asked
     for name, result in outcomes.items():
         assert result.is_error, f"{name} ran for a caller who may not view the database"
-        # Refused for visibility, not because execute-sql was withdrawn.
-        assert "permission to execute SQL" not in result.content[0].text, name
     assert named.is_error
     assert "does not exist or is not available" in named.content[0].text
     assert reads.count == 0, "a refused tool still reached the database"
@@ -1079,14 +1079,67 @@ async def test_a_client_can_use_the_tools_over_http(live_server, mcp_db):
         assert len(domain) >= len(REQUIRED_CATEGORIES)
         overview = structured(await client.call_tool("collection_overview", {}))
         top = structured(await client.call_tool("top_artists", {"since": "6 months ago"}))
+        sql_read = structured(
+            await client.call_tool(
+                "execute_sql",
+                {
+                    "database": mcp_db.stem,
+                    "sql": "SELECT COUNT(*) AS count FROM plays",
+                },
+            )
+        )
         write = await client.call_tool(
             "execute_sql", {"database": mcp_db.stem, "sql": "DELETE FROM plays"}
         )
 
     assert overview["total_scrobbles"] >= 16
     assert top["items"], "no artists over HTTP"
+    assert sql_read["rows"][0]["count"] >= 16
     assert write.is_error
 
     returncode, _, err = server.interrupt()
     assert returncode == 0, err
     assert sha256(mcp_db) == before
+
+
+@pytest.mark.asyncio
+async def test_datasette_sql_is_blocked_but_mcp_stays_unauthenticated(
+    live_server, mcp_db
+):
+    """Only MCP requests get SQL permission; HTTP SQL stays denied."""
+    server = live_server(mcp_db)
+    try:
+        async with httpx2.AsyncClient() as http:
+            sql_endpoint = await http.get(
+                server.url + f"{mcp_db.stem}/-/query.json",
+                params={"sql": "SELECT 1"},
+            )
+            spoofed_actor = await http.get(
+                server.url + f"{mcp_db.stem}/-/query.json",
+                params={"sql": "SELECT 1"},
+                headers={
+                    "X-ExeDev-UserID": plugin_config.MCP_PUBLIC_ACTOR_ID,
+                },
+            )
+        assert sql_endpoint.status_code == 403
+        assert spoofed_actor.status_code == 403
+
+        async with Client(server.url + "-/mcp") as anonymous:
+            overview = structured(
+                await anonymous.call_tool("collection_overview", {})
+            )
+            sql = structured(
+                await anonymous.call_tool(
+                    "execute_sql",
+                    {
+                        "database": mcp_db.stem,
+                        "sql": "SELECT COUNT(*) AS count FROM plays",
+                    },
+                )
+            )
+
+        assert overview["total_scrobbles"] >= 16
+        assert sql["rows"][0]["count"] >= 16
+    finally:
+        returncode, _, err = server.interrupt()
+        assert returncode == 0, err

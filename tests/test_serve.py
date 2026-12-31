@@ -349,6 +349,83 @@ async def test_built_server_serves_only_the_scrobbledb_database(populated_db):
 
 
 @pytest.mark.asyncio
+async def test_anonymous_can_browse_but_sql_is_mcp_only(populated_db):
+    """Anonymous browsing works, while SQL is denied outside the MCP route."""
+    from scrobbledb.datasette_plugin.config import MCP_PUBLIC_ACTOR_ID
+
+    database_name = Path(populated_db).stem
+    ds = serve_module.build_datasette(populated_db)
+    public_routes = {
+        "view-database": f"/{database_name}",
+        "view-table": f"/{database_name}/plays.json?_size=1",
+        "view-query": f"/{database_name}/overview.json",
+        "daily_scrobbles": f"/{database_name}/daily_scrobbles.json",
+    }
+    assert len(public_routes) >= 4
+
+    try:
+        await ds.invoke_startup()
+        root = await ds.client.get("/", follow_redirects=False)
+        assert root.status_code == 307
+        assert root.headers["location"] == "/this-day/"
+        landing_page = await ds.client.get(root.headers["location"])
+        assert landing_page.status_code == 200
+
+        for headers in (
+            {},
+            {"X-ExeDev-UserID": "another-user"},
+            {
+                "X-ExeDev-UserID": MCP_PUBLIC_ACTOR_ID,
+            },
+        ):
+            for action, route in public_routes.items():
+                response = await ds.client.get(route, headers=headers)
+                assert response.status_code == 200, (
+                    f"{action} denied for {headers!r}: "
+                    f"{response.status_code} {response.text}"
+                )
+
+        # No identity, a real proxy identity, or a forged MCP marker grants
+        # permission to use the ordinary Datasette SQL endpoint.
+        daily_scrobbles = await ds.client.get(
+            f"/{database_name}/daily_scrobbles.json", params={"_shape": "array"}
+        )
+        assert daily_scrobbles.status_code == 200, daily_scrobbles.text
+        assert daily_scrobbles.json(), "the anonymous query returned no rows"
+        assert set(daily_scrobbles.json()[0]) == {"day", "n"}
+
+        for headers in (
+            {},
+            {"X-ExeDev-UserID": "another-user"},
+            {"X-ExeDev-UserID": MCP_PUBLIC_ACTOR_ID},
+        ):
+            response = await ds.client.get(
+                f"/{database_name}/-/query.json",
+                params={"sql": "select 1"},
+                headers=headers,
+            )
+            assert response.status_code in {401, 403}, response.text
+
+        this_day = await ds.client.get("/this-day/")
+        assert this_day.status_code == 200, this_day.text
+        month_chart = await ds.client.get(
+            "/this-day/api/month",
+            params={"year": 2025, "month": 3, "timezone": "America/Los_Angeles"},
+        )
+        assert month_chart.status_code == 200, month_chart.text
+        assert len(month_chart.json()["days"]) == 31
+        database_home = await ds.client.get(f"/{database_name}")
+        assert database_home.status_code == 200, database_home.text
+        assert 'class="message-info"' in database_home.text
+        assert 'href="/this-day/"' in database_home.text
+        assert "Compare this date with past years and browse monthly activity." in (
+            database_home.text
+        )
+    finally:
+        ds.close()
+
+
+@pytest.mark.asyncio
 async def test_a_database_file_named_memory_is_still_served(tmp_path, populated_db):
     """The `_memory` removal must not take a file of that name with it."""
     import shutil

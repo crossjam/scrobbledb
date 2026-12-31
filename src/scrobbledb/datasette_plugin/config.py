@@ -36,6 +36,9 @@ CONFIG_FILE = "datasette.yaml"
 #: braces and percent signs, and neither `str.format` nor `%` can be let near
 #: them.
 DATABASE_PLACEHOLDER = "$DATABASE"
+# The public MCP route gets this synthetic actor so Datasette's ordinary SQL
+# endpoint can be denied without breaking read-only SQL tools carried by MCP.
+MCP_PUBLIC_ACTOR_ID = "scrobbledb-public-mcp"
 
 
 def _load(filename: str) -> dict[str, Any]:

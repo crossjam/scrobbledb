@@ -15,14 +15,16 @@ and pluggy accepts only one implementation per module per hook.
 """
 
 import json
+from html import escape as escape_html
 
 from datasette import hookimpl
 from datasette.plugins import pm
 from datasette.resources import DatabaseResource, TableResource
 from datasette.tokens import TokenInvalid
 from datasette.utils import await_me_maybe
-from datasette.utils.asgi import Request, asgi_send
+from datasette.utils.asgi import Request, asgi_send, asgi_send_redirect
 
+from scrobbledb.datasette_plugin.config import MCP_PUBLIC_ACTOR_ID
 from scrobbledb.datasette_plugin.functions import register_sql_functions
 from scrobbledb.datasette_plugin.queries import startup
 from scrobbledb.datasette_plugin.readonly import (
@@ -34,7 +36,7 @@ THIS_DAY_PREFIX = "/this-day"
 
 
 class ThisDayASGIRouter:
-    """Dispatch the SPA prefix to FastAPI, leaving all other paths to Datasette."""
+    """Route the server root to the SPA and dispatch its prefix to FastAPI."""
 
     def __init__(
         self, datasette_app, this_day_app, datasette, database, required_tables
@@ -143,6 +145,18 @@ class ThisDayASGIRouter:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
+        if (
+            scope.get("type") == "http"
+            and path == "/"
+            and scope.get("method") in {"GET", "HEAD"}
+        ):
+            await asgi_send_redirect(
+                send,
+                self.datasette.urls.path(f"{THIS_DAY_PREFIX}/"),
+                status=307,
+            )
+            return
+
         if scope.get("type") != "http" or not (
             path == THIS_DAY_PREFIX or path.startswith(THIS_DAY_PREFIX + "/")
         ):
@@ -169,6 +183,23 @@ class ThisDayASGIRouter:
         if raw_path is not None:
             mounted_scope["raw_path"] = raw_path[len(THIS_DAY_PREFIX.encode()) :] or b"/"
         await self.this_day_app(mounted_scope, receive, send_private)
+
+
+@hookimpl
+def actor_from_request(datasette, request):
+    """Scope arbitrary SQL permission to MCP; otherwise use proxy identity."""
+    mcp_path = datasette.urls.path("/-/mcp").rstrip("/")
+    if request.path.rstrip("/") == mcp_path:
+        return {"id": MCP_PUBLIC_ACTOR_ID}
+
+    user_id = request.headers.get("X-ExeDev-UserID")
+    if not user_id or user_id == MCP_PUBLIC_ACTOR_ID:
+        return None
+    actor = {"id": user_id}
+    email = request.headers.get("X-ExeDev-Email")
+    if email:
+        actor["email"] = email
+    return actor
 
 
 @hookimpl
@@ -202,6 +233,19 @@ def top_homepage(datasette, request):
 
 
 @hookimpl
+def top_database(datasette, request, database):
+    """Promote the listening-history SPA on each served database page."""
+    href = escape_html(str(datasette.urls.path(f"{THIS_DAY_PREFIX}/")), quote=True)
+    return (
+        '<aside class="message-info" role="note">'
+        "<p><strong>Explore your listening history.</strong> "
+        "Compare this date with past years and browse monthly activity.</p>"
+        f'<p><a href="{href}"><strong>Open This Day in Scrobbles →</strong></a></p>'
+        "</aside>"
+    )
+
+
+@hookimpl
 def prepare_connection(conn):
     """
     Everything a served connection needs, in the one order that works.
@@ -217,10 +261,12 @@ def prepare_connection(conn):
 
 __all__ = [
     "add_read_only_database",
+    "actor_from_request",
     "apply_read_only",
     "asgi_wrapper",
     "prepare_connection",
     "register_sql_functions",
     "startup",
+    "top_database",
     "top_homepage",
 ]

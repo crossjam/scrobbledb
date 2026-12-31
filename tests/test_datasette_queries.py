@@ -24,6 +24,7 @@ manager, the real hook, the real HTTP surface:
 import inspect
 import re
 import sqlite3
+from datetime import date, timedelta
 from html import unescape
 from urllib.parse import urljoin, urlsplit
 
@@ -33,7 +34,7 @@ import sqlite_utils
 pytest.importorskip("datasette")
 pytest.importorskip("pytest_asyncio")
 
-from scrobbledb import domain_queries, lastfm  # noqa: E402
+from scrobbledb import domain_queries, lastfm, serve as serve_module  # noqa: E402
 from scrobbledb.datasette_plugin import functions as fns  # noqa: E402
 from scrobbledb.datasette_plugin import queries as cat  # noqa: E402
 from scrobbledb.domain_queries import VARIOUS_ARTISTS  # noqa: E402
@@ -166,9 +167,9 @@ async def _whole_rendered_listing(ds, url) -> str:
 # --------------------------------------------------------------------------
 
 #: The catalog must stay at least this large. A floor rather than an equality
-#: so the pending 3.5/3.6 entries can be added without touching this test,
-#: while a silently emptied catalog still fails.
-CATALOG_FLOOR = 22
+#: lets future entries land without touching this test, while a silently
+#: emptied catalog still fails.
+CATALOG_FLOOR = 23
 
 
 def test_catalog_entries_are_complete_and_uniquely_named():
@@ -221,6 +222,13 @@ def test_definitions_expose_the_stored_query_dict_shape():
         assert definition["title"] == entry.title
         assert definition["description"] == entry.description
         assert definition["sql"].strip()
+
+
+def test_daily_scrobbles_metadata_matches_the_report_contract():
+    entry = next(entry for entry in cat.CATALOG if entry.name == "daily_scrobbles")
+
+    assert entry.title == "Daily scrobbles (US Eastern, DST-aware)"
+    assert entry.description == "Play count per local (US Eastern) day, all time."
 
 
 def test_the_bound_resolver_calls_a_function_the_plugin_registers():
@@ -469,6 +477,7 @@ PARAMETERS_FOR = {
     "track_detail": {"track_id": "t1"},
     "track_plays": {"track_id": "t1"},
     "daily_rollup": {},
+    "daily_scrobbles": {},
     "listening_clock": {},
     "weekday_rollup": {},
     "streaks": {},
@@ -526,6 +535,7 @@ REQUIRED_BUILDERS = {
     domain_queries.build_top_albums_sql,
     domain_queries.build_top_tracks_sql,
     domain_queries.build_plays_with_filters_sql,
+    domain_queries.build_daily_scrobbles_sql,
     # "per-artist, per-album and per-track detail with first and last play"
     domain_queries.build_artist_stats_sql,
     domain_queries.build_album_stats_sql,
@@ -1057,6 +1067,119 @@ async def test_daily_rollup_counts_each_day_separately(
         ("2024-01-02", 1, 1, 1, 1),
         ("2024-01-01", 3, 1, 1, 2),
     ]
+
+
+@pytest.mark.asyncio
+async def test_daily_scrobbles_uses_eastern_dst_at_midnight_boundaries(
+    registered_plugin, analytics_db
+):
+    """
+    UTC midnight boundaries map correctly before and after the 2007 rule change.
+
+    The pairs include the pre-2007 calendar, the current calendar, and a future
+    year beyond the old hard-coded windows. Each pair must split across days.
+    """
+    transitions = [
+        ("2005-04-04T03:59:59+00:00", "t1"),
+        ("2005-04-04T04:00:00+00:00", "t2"),
+        ("2006-10-30T04:59:59+00:00", "t1"),
+        ("2006-10-30T05:00:00+00:00", "t2"),
+        ("2024-03-11T03:59:59+00:00", "t1"),
+        ("2024-03-11T04:00:00+00:00", "t2"),
+        ("2024-11-04T04:59:59+00:00", "t1"),
+        ("2024-11-04T05:00:00+00:00", "t2"),
+        ("2025-03-10T03:59:59+00:00", "t1"),
+        ("2025-03-10T04:00:00+00:00", "t2"),
+        ("2025-11-03T04:59:59+00:00", "t1"),
+        ("2025-11-03T05:00:00+00:00", "t2"),
+        ("2026-03-09T03:59:59+00:00", "t1"),
+        ("2026-03-09T04:00:00+00:00", "t2"),
+        ("2026-11-02T04:59:59+00:00", "t1"),
+        ("2026-11-02T05:00:00+00:00", "t2"),
+        ("2027-03-15T03:59:59+00:00", "t1"),
+        ("2027-03-15T04:00:00+00:00", "t2"),
+        ("2027-11-08T04:59:59+00:00", "t1"),
+        ("2027-11-08T05:00:00+00:00", "t2"),
+        ("2028-07-02T03:59:59+00:00", "t1"),
+        ("2028-07-02T04:00:00+00:00", "t2"),
+        ("2028-11-06T04:59:59+00:00", "t1"),
+        ("2028-11-06T05:00:00+00:00", "t2"),
+    ]
+    db = sqlite_utils.Database(analytics_db)
+    try:
+        db["plays"].insert_all(
+            {"timestamp": timestamp, "track_id": track_id}
+            for timestamp, track_id in transitions
+        )
+    finally:
+        db.close()
+
+    ds = await serve(analytics_db)
+    rows = await run_query(ds, analytics_db.stem, "daily_scrobbles")
+    counts = {row["day"]: row["n"] for row in rows}
+
+    expected_days = (
+        "2005-04-03",
+        "2005-04-04",
+        "2006-10-29",
+        "2006-10-30",
+        "2024-03-10",
+        "2024-03-11",
+        "2024-11-03",
+        "2024-11-04",
+        "2025-03-09",
+        "2025-03-10",
+        "2025-11-02",
+        "2025-11-03",
+        "2026-03-08",
+        "2026-03-09",
+        "2026-11-01",
+        "2026-11-02",
+        "2027-03-14",
+        "2027-03-15",
+        "2027-11-07",
+        "2027-11-08",
+        "2028-07-01",
+        "2028-07-02",
+        "2028-11-05",
+        "2028-11-06",
+    )
+    assert {day: counts[day] for day in expected_days} == dict.fromkeys(
+        expected_days, 1
+    )
+
+
+@pytest.mark.asyncio
+async def test_daily_scrobbles_report_is_not_truncated_at_the_default_row_cap(
+    registered_plugin, analytics_db
+):
+    """The report response includes every active day after the first 1000."""
+    first_day = date(2000, 1, 1)
+    db = sqlite_utils.Database(analytics_db)
+    try:
+        db["plays"].insert_all(
+            {
+                "timestamp": (
+                    f"{first_day + timedelta(days=offset)}T12:00:00+00:00"
+                ),
+                "track_id": "t1",
+            }
+            for offset in range(1001)
+        )
+    finally:
+        db.close()
+
+    ds = serve_module.build_datasette(analytics_db)
+    await ds.invoke_startup()
+    try:
+        rows = await run_query(
+            ds, analytics_db.stem, "daily_scrobbles"
+        )
+    finally:
+        ds.close()
+
+    # 1001 new days plus the fixture's four distinct days; none overlap.
+    assert len(rows) == 1005
 
 
 @pytest.mark.asyncio

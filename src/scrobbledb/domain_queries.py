@@ -2355,6 +2355,68 @@ def shape_daily_rollup(rows) -> list[dict]:
     ]
 
 
+def build_daily_scrobbles_sql(
+    form: str = SQL_FORM_NAMED,
+) -> tuple[str, object]:
+    """Build daily Eastern counts with per-year UTC DST boundaries.
+
+    Use the current U.S. rules from 2007 onward and the prior rules for
+    1987-2006. Earlier Eastern history needs an IANA timezone database.
+    """
+    params = _Params(form)
+    sql = """
+        WITH play_years AS (
+            SELECT
+                timestamp,
+                CAST(strftime('%Y', timestamp) AS INTEGER) AS year,
+                unixepoch(timestamp) AS utc_seconds
+            FROM plays
+        ),
+        dst_bounds AS (
+            SELECT
+                year,
+                unixepoch(
+                    date(year || '-03-01', 'weekday 0', '+7 days')
+                    || ' 07:00:00'
+                ) AS current_start,
+                unixepoch(
+                    date(year || '-11-01', 'weekday 0')
+                    || ' 06:00:00'
+                ) AS current_end,
+                unixepoch(
+                    date(year || '-04-01', 'weekday 0')
+                    || ' 07:00:00'
+                ) AS prior_start,
+                unixepoch(
+                    date(year || '-11-01', 'weekday 0', '-7 days')
+                    || ' 06:00:00'
+                ) AS prior_end
+            FROM (SELECT DISTINCT year FROM play_years)
+        ),
+        local_days AS (
+            SELECT
+                CASE
+                    WHEN p.year >= 2007
+                     AND p.utc_seconds >= b.current_start
+                     AND p.utc_seconds < b.current_end
+                        THEN date(p.timestamp, '-4 hours')
+                    WHEN p.year BETWEEN 1987 AND 2006
+                     AND p.utc_seconds >= b.prior_start
+                     AND p.utc_seconds < b.prior_end
+                        THEN date(p.timestamp, '-4 hours')
+                    ELSE date(p.timestamp, '-5 hours')
+                END AS day
+            FROM play_years AS p
+            JOIN dst_bounds AS b USING (year)
+        )
+        SELECT day, COUNT(*) AS n
+        FROM local_days
+        GROUP BY day
+        ORDER BY day
+    """
+    return sql, params.values
+
+
 def build_hour_of_day_sql(
     since: Optional[datetime] = None,
     until: Optional[datetime] = None,

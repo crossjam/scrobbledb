@@ -1,11 +1,10 @@
 """FastAPI-backed, read-only "This Day in Scrobbles" web app."""
 
-from __future__ import annotations
-
 import asyncio
 import datetime as dt
 from collections import Counter, defaultdict
 from contextlib import closing
+from html import escape as escape_html
 from importlib.resources import files
 from pathlib import Path
 import re
@@ -56,11 +55,57 @@ def _utc_bounds(day: dt.date, zone: ZoneInfo) -> tuple[str, str]:
     )
 
 
+def _month_bounds(year: int, month: int, zone: ZoneInfo) -> tuple[dt.date, dt.date]:
+    """Return the first day of a month and the first day of the following month."""
+    first = dt.date(year, month, 1)
+    if month == 12:
+        following = dt.date(year + 1, 1, 1)
+    else:
+        following = dt.date(year, month + 1, 1)
+    return first, following
+
+
 def _as_utc(value: str) -> dt.datetime:
     timestamp = dt.datetime.fromisoformat(value)
     if timestamp.tzinfo is None:
         return timestamp.replace(tzinfo=UTC)
     return timestamp.astimezone(UTC)
+
+
+def _monthly_counts(
+    conn: sqlite3.Connection,
+    year: int,
+    month: int,
+    zone: ZoneInfo,
+    *,
+    time_limit_ms: int | None = None,
+) -> list[int]:
+    """Count local-calendar-day scrobbles for a month in one indexed query."""
+    first_day, following_month = _month_bounds(year, month, zone)
+    start_utc = dt.datetime.fromisoformat(_utc_bounds(first_day, zone)[0])
+    end_utc = dt.datetime.fromisoformat(_utc_bounds(following_month, zone)[0])
+    candidate_since = (start_utc - LOOKUP_PADDING).isoformat(timespec="seconds")
+    if end_utc > MAX_UTC - LOOKUP_PADDING:
+        candidate_until = MAX_UTC.isoformat(timespec="seconds")
+    else:
+        candidate_until = (end_utc + LOOKUP_PADDING).isoformat(timespec="seconds")
+
+    counts = [0] * (following_month - first_day).days
+    rows = _fetchall(
+        conn,
+        "SELECT timestamp FROM plays WHERE timestamp >= ? AND timestamp < ?",
+        (candidate_since, candidate_until),
+        time_limit_ms=time_limit_ms,
+    )
+    for row in rows:
+        try:
+            instant = _as_utc(row["timestamp"])
+        except (OverflowError, TypeError, ValueError) as error:
+            raise InvalidScrobbleTimestamp from error
+        if start_utc <= instant < end_utc:
+            local_date = instant.astimezone(zone).date()
+            counts[(local_date - first_day).days] += 1
+    return counts
 
 
 def _connect_readonly(database_path: Path) -> sqlite3.Connection:
@@ -509,8 +554,8 @@ def _sessionize_day(
 
 def create_app(database: str | Path, *, datasette_database=None):
     """Create a FastAPI application that only reads the selected database."""
-    from fastapi import FastAPI, HTTPException, Query
-    from fastapi.responses import HTMLResponse
+    from fastapi import FastAPI, HTTPException, Query, Request
+    from fastapi.responses import HTMLResponse, JSONResponse
 
     database_path = Path(database).expanduser().resolve()
     app = FastAPI(
@@ -543,7 +588,36 @@ def create_app(database: str | Path, *, datasette_database=None):
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index():
         html = files("scrobbledb").joinpath("this_day.html").read_text(encoding="utf-8")
+        if datasette_database is not None:
+            database_url = datasette_database.ds.urls.database(
+                datasette_database.name
+            )
+            database_url = escape_html(f"{database_url.rstrip('/')}/", quote=True)
+            html = html.replace(
+                'href="__DATASETTE_URL__" hidden',
+                f'href="{database_url}"',
+            )
         return HTMLResponse(html)
+
+    @app.get("/api/whoami")
+    def whoami(request: Request):
+        """Report the exe.dev proxy identity forwarded for this request."""
+        user_id = request.headers.get("x-exedev-userid")
+        headers = {"Cache-Control": "private, no-store"}
+        if not user_id:
+            return JSONResponse(
+                {"detail": "No authenticated exe.dev identity was provided."},
+                status_code=401,
+                headers=headers,
+            )
+
+        return JSONResponse(
+            {
+                "user_id": user_id,
+                "email": request.headers.get("x-exedev-email"),
+            },
+            headers=headers,
+        )
 
     @app.get("/api/this-day")
     async def this_day(
@@ -608,6 +682,63 @@ def create_app(database: str | Path, *, datasette_database=None):
             "selected_date": day.isoformat(),
             "timezone": timezone_name,
             "comparisons": comparisons,
+        }
+
+    @app.get("/api/month")
+    async def month(
+        year: int = Query(ge=12, le=9998),
+        month_number: int = Query(alias="month", ge=1, le=12),
+        timezone_name: str = Query(alias="timezone", min_length=1, max_length=64),
+    ):
+        try:
+            zone = ZoneInfo(timezone_name)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            raise HTTPException(status_code=422, detail="Unknown IANA timezone.") from error
+        if not database_path.is_file():
+            raise HTTPException(status_code=503, detail="Scrobbledb database was not found.")
+
+        try:
+            def summarize_month(conn):
+                existing = {
+                    row["name"]
+                    for row in _fetchall(
+                        conn,
+                        "SELECT name FROM sqlite_master WHERE type = 'table'",
+                        time_limit_ms=query_time_limit_ms,
+                    )
+                }
+                missing = REQUIRED_TABLES - existing
+                if missing:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Database is not initialized; missing tables: "
+                        + ", ".join(sorted(missing)),
+                    )
+                return _monthly_counts(
+                    conn,
+                    year,
+                    month_number,
+                    zone,
+                    time_limit_ms=query_time_limit_ms,
+                )
+
+            counts = await read_database(summarize_month)
+        except InvalidScrobbleTimestamp as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Database contains a malformed scrobble timestamp.",
+            ) from error
+        except sqlite3.Error as error:
+            raise HTTPException(
+                status_code=503, detail="Could not read the scrobbledb database."
+            ) from error
+        return {
+            "year": year,
+            "month": month_number,
+            "timezone": timezone_name,
+            "days": counts,
+            "total": sum(counts),
+            "days_played": sum(count > 0 for count in counts),
         }
 
     @app.get("/api/day")

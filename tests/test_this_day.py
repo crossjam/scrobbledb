@@ -97,6 +97,91 @@ def test_api_summarizes_one_five_and_ten_years_ago_local_days(comparison_db):
     assert comparison_db.read_bytes() == before
 
 
+def test_month_api_counts_local_days_across_dst_and_month_boundaries(populated_db):
+    additions = [
+        ("2025-03-01T07:59:59+00:00", "t1"),  # February locally
+        ("2025-03-01T08:00:00+00:00", "t1"),  # March 1 local midnight
+        ("2025-03-10T06:59:59+00:00", "t2"),  # March 9, 23:59:59 PDT
+        ("2025-03-10T07:00:00+00:00", "t3"),  # March 10 local midnight
+        ("2025-04-01T06:59:59+00:00", "t4"),  # March 31, 23:59:59 PDT
+        ("2025-04-01T07:00:00+00:00", "t5"),  # April locally
+        ("2025-03-01T12:00:00+05:00", "t1"),  # February locally, offset timestamp
+    ]
+    with sqlite3.connect(populated_db) as conn:
+        conn.executemany(
+            "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)", additions
+        )
+
+    response = TestClient(create_app(populated_db)).get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "America/Los_Angeles"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["timezone"] == "America/Los_Angeles"
+    assert data["year"] == 2025
+    assert data["month"] == 3
+    assert len(data["days"]) == 31
+    assert [day for day, count in enumerate(data["days"], start=1) if count] == [
+        1,
+        9,
+        10,
+        31,
+    ]
+    assert data["total"] == 4
+    assert data["days_played"] == 4
+
+
+def test_month_api_rejects_invalid_month_timezone_and_malformed_timestamp(
+    comparison_db,
+):
+    client = TestClient(create_app(comparison_db))
+    invalid_month = client.get(
+        "/api/month", params={"year": 2025, "month": 13, "timezone": "UTC"}
+    )
+    invalid_timezone = client.get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "Mars/Olympus_Mons"},
+    )
+    with sqlite3.connect(comparison_db) as conn:
+        conn.execute(
+            "INSERT INTO plays (timestamp, track_id) VALUES (?, ?)",
+            ("2025-03-15Tnot-a-timestamp", "t1"),
+        )
+    malformed = client.get(
+        "/api/month",
+        params={"year": 2025, "month": 3, "timezone": "UTC"},
+    )
+
+    assert invalid_month.status_code == 422
+    assert invalid_timezone.status_code == 422
+    assert malformed.status_code == 503
+    assert malformed.json()["detail"] == "Database contains a malformed scrobble timestamp."
+
+
+def test_api_whoami_requires_and_returns_exe_dev_proxy_identity(comparison_db):
+    client = TestClient(create_app(comparison_db))
+
+    unauthenticated = client.get("/api/whoami")
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.headers["cache-control"] == "private, no-store"
+
+    response = client.get(
+        "/api/whoami",
+        headers={
+            "X-ExeDev-UserID": "user-123",
+            "X-ExeDev-Email": "reader@example.test",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "user_id": "user-123",
+        "email": "reader@example.test",
+    }
+    assert response.headers["cache-control"] == "private, no-store"
+
+
 def test_day_detail_lists_local_scrobbles_and_splits_sessions(comparison_db):
     response = TestClient(create_app(comparison_db)).get(
         "/api/day",
@@ -932,6 +1017,15 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert "/this-day/api/this-day?" in response.text
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
+    assert 'id="proxy-identity"' in response.text
+    assert 'id="datasette-link"' in response.text
+    assert 'href="__DATASETTE_URL__" hidden' in response.text
+    assert 'id="proxy-identity-user-id"' not in response.text
+    assert "User ID:" not in response.text
+    assert ".identity-panel { display: flex;" in response.text
+    assert "text-overflow: ellipsis; white-space: nowrap;" in response.text
+    assert 'fetch("/this-day/api/whoami"' in response.text
+    assert "loadProxyIdentity();" in response.text
     assert "<p>Sessions split after" not in response.text
     assert "Sessions split after the ${gapDescription}" in response.text
     assert response.text.index('"session-explanation",') < response.text.index(
@@ -958,13 +1052,112 @@ def test_spa_is_served_from_fastapi(comparison_db):
     assert '"play-pagination"' in response.text
 
 
-def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_comparison_chart_shows_each_scrobble_year(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    function comparisonLabel")
+    end = page.text.index("    function renderCard", start)
+    renderer = page.text[start:end]
+    script = """
+class FakeNode {
+  constructor() {
+    this.children = [];
+    this.style = {setProperty() {}};
+    this.attributes = {};
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+}
+const chart = new FakeNode();
+const caption = new FakeNode();
+const document = {querySelector: () => caption};
+const element = (tag, className, text) => {
+  const node = new FakeNode();
+  node.className = className;
+  node.textContent = text;
+  return node;
+};
+const localToday = () => "2026-12-29";
+__RENDERER__
+renderCountChart([
+  {years_ago: 0, date: "2026-12-29", scrobbles: 8},
+  {years_ago: 1, date: "2025-12-29", scrobbles: 6},
+  {years_ago: 5, date: "2021-12-29", scrobbles: 4},
+  {years_ago: 10, date: "2016-12-29", scrobbles: 2},
+], "2026-12-29");
+const years = chart.children.map((column) => column.children.at(-1).textContent);
+if (JSON.stringify(years) !== JSON.stringify(["2026", "2025", "2021", "2016"])) {
+  throw new Error(JSON.stringify(years));
+}
+"""
+    script = script.replace("__RENDERER__", renderer)
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is required for SPA behavior tests")
+def test_spa_displays_proxy_identity_and_handles_missing_identity(comparison_db):
+    page = TestClient(create_app(comparison_db)).get("/")
+    assert page.status_code == 200
+    start = page.text.index("    async function loadProxyIdentity()")
+    end = page.text.index("    function bindTodayButton", start)
+    loader = page.text[start:end]
+    script = f"""
+class FakeNode {{
+  constructor() {{ this.attributes = new Map(); this.textContent = ""; }}
+  setAttribute(name, value) {{ this.attributes.set(name, value); }}
+}}
+const panel = new FakeNode();
+const email = new FakeNode();
+const elements = new Map([
+  ["#proxy-identity", panel],
+  ["#proxy-identity-email", email],
+]);
+const document = {{querySelector: (selector) => elements.get(selector)}};
+let response = {{
+  status: 200,
+  ok: true,
+  json: async () => ({{user_id: "owner-123", email: "owner@example.test"}}),
+}};
+const requests = [];
+globalThis.fetch = async (...args) => {{ requests.push(args); return response; }};
+{loader}
+await loadProxyIdentity();
+if (panel.attributes.get("data-state") !== "ready") throw new Error("identity not marked ready");
+if (email.textContent !== "owner@example.test") throw new Error(email.textContent);
+if (requests[0][0] !== "/this-day/api/whoami" || requests[0][1].cache !== "no-store") {{
+  throw new Error(JSON.stringify(requests[0]));
+}}
+response = {{status: 401, ok: false, json: async () => ({{}})}};
+await loadProxyIdentity();
+if (panel.attributes.get("data-state") !== "unavailable") throw new Error("401 state");
+if (email.textContent !== "") throw new Error("stale email remained visible");
+"""
+    result = subprocess.run(
+        ["node", "--input-type=module"],
+        input=script,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_spa_is_mounted_on_datasette_and_root_redirects_to_it(comparison_db):
     from scrobbledb.serve import build_datasette
 
     datasette = build_datasette(comparison_db)
     try:
         with TestClient(datasette.app()) as client:
-            homepage = client.get("/")
+            homepage = client.get("/", follow_redirects=False)
             page = client.get("/this-day/")
             summary = client.get(
                 "/this-day/api/this-day",
@@ -1002,10 +1195,13 @@ def test_spa_is_mounted_on_datasette_without_changing_its_root(comparison_db):
                 for day, timezone_name in near_maximum_dates
             ]
 
-        assert homepage.status_code == 200
-        assert 'href="/this-day/"' in homepage.text
+        assert homepage.status_code == 307
+        assert homepage.headers["location"] == "/this-day/"
         assert page.status_code == 200
         assert 'id="summary-chart"' in page.text
+        assert f'href="/{comparison_db.stem}/"' in page.text
+        assert 'id="datasette-link"' in page.text
+        assert 'href="__DATASETTE_URL__" hidden' not in page.text
         assert summary.status_code == 200
         assert [
             item["years_ago"] for item in summary.json()["comparisons"]
@@ -1118,6 +1314,22 @@ def test_this_day_mount_enforces_datasette_permissions_before_database_reads(
             assert page.status_code == 200
             database_reads.clear()
             this_day_reads.clear()
+
+            identity = client.get(
+                "/this-day/api/whoami",
+                headers={
+                    **headers,
+                    "X-ExeDev-UserID": "user-123",
+                    "X-ExeDev-Email": "reader@example.test",
+                },
+            )
+            assert identity.status_code == 200
+            assert identity.json() == {
+                "user_id": "user-123",
+                "email": "reader@example.test",
+            }
+            assert identity.headers["cache-control"] == "private, no-store"
+            assert this_day_reads == []
 
             summary = client.get(requests[0][0], params=requests[0][1], headers=headers)
             assert summary.status_code == 200

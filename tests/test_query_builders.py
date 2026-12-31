@@ -31,8 +31,14 @@ import sqlite_utils
 from scrobbledb import domain_queries
 
 # Matches a named placeholder (":since"), which is also how the guard idiom
-# ":since = ''" spells it. Bare ":" never appears otherwise in this SQL.
+# ":since = ''" spells it. SQL string literals are removed first, since their
+# colons are data (e.g. the time in an ISO timestamp), not placeholders.
 _PLACEHOLDER_RE = re.compile(r":(\w+)")
+_SQL_STRING_LITERAL_RE = re.compile(r"'(?:''|[^'])*'")
+
+
+def _named_placeholders(sql):
+    return set(_PLACEHOLDER_RE.findall(_SQL_STRING_LITERAL_RE.sub("", sql)))
 
 # Builders whose defaults do not produce executable SQL on their own. The FTS
 # MATCH expression needs a term -- "artist_name:*" is not a valid FTS5 query --
@@ -118,10 +124,16 @@ def test_named_params_match_placeholders_exactly(name, builder):
     renamed placeholder. Both are caught by requiring equality.
     """
     sql, params = builder()
-    in_sql = set(_PLACEHOLDER_RE.findall(sql))
+    in_sql = _named_placeholders(sql)
     assert in_sql == set(params), (
         f"{name}: SQL has {sorted(in_sql)}, params have {sorted(params)}"
     )
+
+
+def test_named_placeholder_scan_ignores_colons_in_sql_string_literals():
+    assert _named_placeholders(
+        "SELECT :name WHERE timestamp >= '2024-03-10T07:00:00+00:00'"
+    ) == {"name"}
 
 
 @pytest.mark.parametrize("name,builder", BUILDERS, ids=BUILDER_IDS)

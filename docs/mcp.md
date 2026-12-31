@@ -42,6 +42,10 @@ Keep the listener on localhost unless you’ve secured remote access. The
 default `scrobbledb serve` setup does not authenticate callers; anyone who
 can reach it can read your listening history.
 
+`serve` blocks Datasette’s regular SQL endpoint, but leaves MCP’s read-only
+`execute_sql` tool available without application-level authentication. Limit
+network access to the MCP endpoint to trusted clients.
+
 ## Tool reference
 
 The examples in the last column show tool arguments as JSON objects. All

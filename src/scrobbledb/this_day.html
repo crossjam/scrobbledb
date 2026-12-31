@@ -20,6 +20,9 @@
     }
     main { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 58px 0 72px; }
     .eyebrow { color: var(--lime); font-size: .76rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+    .datasette-link { display: inline-block; margin-top: 9px; padding: 6px 10px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--cyan); background: #1a1d24cc; font-size: .76rem; text-decoration: none; }
+    .datasette-link:hover, .datasette-link:focus-visible { border-color: var(--cyan); outline: none; }
+    .datasette-link[hidden] { display: none; }
     header { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 36px; }
     h1 { margin: 0 0 6px; max-width: 100%; font-size: clamp(1.5rem, 5vw, 3.4rem); line-height: 1; letter-spacing: -.055em; white-space: nowrap; }
     .title-block { flex: 1; }
@@ -27,6 +30,11 @@
 
     .date-control { display: grid; gap: 9px; min-width: 205px; color: var(--muted); font-size: .84rem; }
     .date-controls { display: grid; justify-items: end; gap: 10px; }
+    .identity-panel { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: min(100%, 320px); padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #1a1d24cc; }
+    .identity-label { flex: 0 0 auto; color: var(--cyan); font-size: .64rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+    .identity-email { min-width: 0; overflow: hidden; color: var(--ink); font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
+    .identity-panel[data-state="unavailable"], .identity-panel[data-state="error"] { border-style: dashed; }
+    .identity-email:empty { display: none; }
     input[type="date"] {
       width: 100%; padding: 12px 13px; border: 1px solid #4a4c57; border-radius: 12px;
       color: var(--ink); background: #1a1d24; font: inherit; color-scheme: dark;
@@ -52,6 +60,31 @@
     .chart-column:nth-child(4) .chart-bar { background: var(--lavender); }
     .chart-label { align-self: end; color: #d5d2c9; font-size: .72rem; text-align: center; white-space: nowrap; }
     .chart-date { color: var(--muted); font-size: .67rem; text-align: center; }
+    .month-panel { margin-bottom: 17px; padding: 19px 22px 16px; border: 1px solid var(--line); border-radius: 18px; background: #1a1d24cc; }
+    .month-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .month-heading h2 { margin: 0; }
+    .month-navigation { display: flex; align-items: center; gap: 8px; }
+    .month-navigation button { padding: 7px 10px; border: 1px solid #4a4c57; border-radius: 8px; color: var(--ink); background: #22252d; font: inherit; cursor: pointer; }
+    .month-navigation button:hover, .month-navigation button:focus-visible { border-color: var(--orange); outline: none; }
+    .month-navigation button:disabled { opacity: .45; cursor: not-allowed; }
+    .month-name { min-width: 125px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .month-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 13px; color: var(--muted); font-size: .8rem; }
+    .month-stats strong { color: var(--ink); font-size: .96rem; margin-right: 4px; }
+    .month-chart-wrap { overflow-x: auto; padding-bottom: 4px; }
+    .month-chart { position: relative; display: grid; grid-template-columns: repeat(var(--day-count), minmax(16px, 1fr)); gap: 5px; min-width: 690px; height: 205px; padding: 12px 0 22px; border-bottom: 1px solid #494b55; }
+    .month-average { position: absolute; z-index: 1; right: 0; left: 0; bottom: calc(22px + var(--average-height)); border-top: 1px dashed #ff986c99; pointer-events: none; }
+    .month-average-label { position: absolute; right: 0; bottom: calc(24px + var(--average-height)); color: var(--orange); font-size: .65rem; transform: translateY(50%); }
+    .month-day { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: end; gap: 4px; padding: 0; border: 0; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
+    .month-day:disabled { cursor: default; }
+    .month-day:not(:disabled):hover .month-bar, .month-day:not(:disabled):focus-visible .month-bar { background: var(--lime); }
+    .month-day:focus-visible { outline: 1px solid var(--lime); outline-offset: 2px; }
+    .month-count { position: relative; z-index: 2; min-height: 13px; color: var(--ink); font-size: .62rem; font-variant-numeric: tabular-nums; }
+    .month-track { display: flex; width: 100%; height: 145px; align-items: end; justify-content: center; }
+    .month-bar { width: min(28px, 80%); height: var(--height); min-height: 2px; border-radius: 4px 4px 0 0; background: #c19c7d; }
+    .month-day.is-peak .month-bar { background: #a96022; }
+    .month-day.is-selected .month-bar { box-shadow: 0 0 0 2px var(--orange); }
+    .month-day-number { position: absolute; bottom: -19px; color: #b8b8b5; font-size: .66rem; }
+    .month-caption { margin-top: 9px; color: var(--muted); font-size: .72rem; }
     .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
     .card { --accent: var(--lime); overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #22252d, #191c22 72%); }
     .card:nth-child(2) { --accent: var(--orange); }
@@ -119,8 +152,10 @@
       .title-block { flex: none; width: 100%; }
       .date-control { width: min(100%, 300px); }
       .date-controls { justify-items: start; width: 100%; }
+      .identity-panel { justify-self: start; }
       .date-nav { justify-content: flex-start; }
       .cards { grid-template-columns: 1fr; }
+      .month-panel { padding-inline: 15px; }
       .card { display: grid; grid-template-columns: 1fr 1fr; }
       .card-top { display: block; grid-column: 1; grid-row: 1; }
       .count-wrap { margin-top: 23px; }
@@ -152,6 +187,7 @@
         <div class="title-copy">
           <h1>This Day in Scrobbles</h1>
           <div class="eyebrow">A little time travel for your ears</div>
+          <a class="datasette-link" id="datasette-link" href="__DATASETTE_URL__" hidden>Browse local Datasette ↗</a>
         </div>
         <nav class="date-nav" aria-label="Change selected date">
           <div class="date-nav-group" role="group" aria-label="Move by day">
@@ -175,6 +211,10 @@
         <label class="date-control" for="day">Choose a day
         <input id="day" type="date" min="0012-01-01" autocomplete="off">
         </label>
+        <div class="identity-panel" id="proxy-identity" data-state="loading" role="status" aria-live="polite">
+          <span class="identity-label">exe.dev identity</span>
+          <span class="identity-email" id="proxy-identity-email"></span>
+        </div>
       </div>
     </header>
     <div class="rule"></div>
@@ -189,6 +229,22 @@
         <span class="status" id="chart-caption"></span>
       </div>
       <div class="chart-grid" id="summary-chart" role="img" aria-label="Scrobble count comparison chart" aria-busy="true"></div>
+    </section>
+    <section class="month-panel" aria-labelledby="month-title">
+      <div class="month-heading">
+        <h2 id="month-title">Scrobbling · daily plays</h2>
+        <div class="month-navigation" aria-label="Choose chart month">
+          <button id="month-previous" type="button" aria-label="Previous month">‹</button>
+          <span class="month-name" id="month-name" aria-live="polite"></span>
+          <button id="month-next" type="button" aria-label="Next month">›</button>
+          <button id="month-current" type="button">This month</button>
+        </div>
+      </div>
+      <div class="month-stats" id="month-stats" aria-live="polite"></div>
+      <div class="month-chart-wrap">
+        <div class="month-chart" id="month-chart" role="group" aria-label="Daily scrobbles for selected month" aria-busy="true"></div>
+      </div>
+      <div class="month-caption" id="month-caption">Counts from this local scrobbledb library · browser timezone: <span id="month-timezone"></span></div>
     </section>
     <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
     <section class="details" id="day-details" aria-live="polite" aria-busy="false" hidden>
@@ -214,12 +270,37 @@
     const input = document.querySelector("#day");
     const cards = document.querySelector("#cards");
     const chart = document.querySelector("#summary-chart");
+    const monthChart = document.querySelector("#month-chart");
+    const monthStats = document.querySelector("#month-stats");
+    const monthName = document.querySelector("#month-name");
     const message = document.querySelector("#message");
     const details = document.querySelector("#day-details");
     const detailBody = document.querySelector("#detail-body");
     const detailTitle = document.querySelector("#detail-title");
     const sessionGap = document.querySelector("#session-gap");
     const todayButton = document.querySelector("#today-button");
+    async function loadProxyIdentity() {
+      const panel = document.querySelector("#proxy-identity");
+      const email = document.querySelector("#proxy-identity-email");
+      try {
+        const response = await fetch("/this-day/api/whoami", {cache: "no-store"});
+        if (response.status === 401) {
+          panel.setAttribute("data-state", "unavailable");
+          email.textContent = "";
+          return;
+        }
+        if (!response.ok) throw new Error("Identity check failed");
+        const identity = await response.json();
+        if (typeof identity.user_id !== "string" || !identity.user_id.trim()) {
+          throw new Error("Identity response did not include a user ID");
+        }
+        panel.setAttribute("data-state", "ready");
+        email.textContent = typeof identity.email === "string" ? identity.email : "";
+      } catch {
+        panel.setAttribute("data-state", "error");
+        email.textContent = "";
+      }
+    }
     function bindTodayButton(inputElement, button, todayProvider, onChange) {
       inputElement.addEventListener("change", onChange);
       button.addEventListener("click", () => {
@@ -314,6 +395,106 @@
     input.min = minSupportedDate;
     input.max = localToday();
     input.value = localToday();
+    document.querySelector("#month-timezone").textContent = zone;
+    function monthStart(day) {
+      return `${day.slice(0, 7)}-01`;
+    }
+    function shiftMonth(day, offset) {
+      const [year, month] = day.slice(0, 7).split("-").map(Number);
+      const index = year * 12 + month - 1 + offset;
+      return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String(index % 12 + 1).padStart(2, "0")}-01`;
+    }
+    let visibleMonth = monthStart(input.value);
+    let monthRequestId = 0;
+    function updateMonthNavigation() {
+      const currentMonth = monthStart(localToday());
+      document.querySelector("#month-previous").disabled = visibleMonth <= "0012-01-01";
+      document.querySelector("#month-next").disabled = visibleMonth >= currentMonth;
+      monthName.textContent = new Date(`${visibleMonth}T12:00:00`).toLocaleDateString(undefined, {year: "numeric", month: "long"});
+    }
+    function renderMonth(data) {
+      const [year, month] = visibleMonth.split("-").map(Number);
+      const today = localToday();
+      const daysInMonth = data.days.length;
+      const lastVisibleDay = visibleMonth === monthStart(today) ? Number(today.slice(-2)) : daysInMonth;
+      const visibleCounts = data.days.slice(0, lastVisibleDay);
+      const total = visibleCounts.reduce((sum, count) => sum + count, 0);
+      const max = Math.max(...visibleCounts, 1);
+      const average = lastVisibleDay ? total / lastVisibleDay : 0;
+      const peak = Math.max(...visibleCounts, 0);
+      const peakDay = peak ? visibleCounts.indexOf(peak) + 1 : 0;
+      monthStats.replaceChildren();
+      for (const [value, label] of [
+        [total.toLocaleString(), "plays"],
+        [`${average.toFixed(1)}`, "per day"],
+        [peak ? `${peak} on ${new Date(year, month - 1, peakDay, 12).toLocaleDateString(undefined, {month: "short", day: "numeric"})}` : "—", "peak day"],
+        [`${visibleCounts.filter((count) => count > 0).length} / ${lastVisibleDay}`, "days played"],
+      ]) {
+        const item = element("span");
+        item.append(element("strong", "", value), document.createTextNode(` ${label}`));
+        monthStats.append(item);
+      }
+      monthChart.replaceChildren();
+      monthChart.style.setProperty("--day-count", daysInMonth);
+      monthChart.style.setProperty("--average-height", `${average / max * 145}px`);
+      const selected = input.value;
+      data.days.forEach((count, index) => {
+        const dayNumber = index + 1;
+        const day = `${visibleMonth.slice(0, 7)}-${String(dayNumber).padStart(2, "0")}`;
+        const button = element("button", "month-day");
+        button.type = "button";
+        button.disabled = day > today;
+        if (count === peak && peak > 0) button.classList.add("is-peak");
+        if (day === selected) button.classList.add("is-selected");
+        button.setAttribute("aria-label", `${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {month: "long", day: "numeric"})}: ${count} ${count === 1 ? "scrobble" : "scrobbles"}`);
+        button.title = `${day}: ${count.toLocaleString()} ${count === 1 ? "scrobble" : "scrobbles"}`;
+        button.append(element("span", "month-count", count ? count.toLocaleString() : ""));
+        const track = element("span", "month-track");
+        const bar = element("span", "month-bar");
+        bar.style.setProperty("--height", `${count ? Math.max(2, count / max * 100) : 0}%`);
+        track.append(bar);
+        button.append(track, element("span", "month-day-number", String(dayNumber)));
+        button.addEventListener("click", () => {
+          input.value = day;
+          input.dispatchEvent(new Event("change", {bubbles: true}));
+        });
+        monthChart.append(button);
+      });
+      const averageLine = element("span", "month-average");
+      averageLine.setAttribute("aria-hidden", "true");
+      monthChart.append(averageLine);
+      const averageLabel = element("span", "month-average-label", `avg ${average.toFixed(1)}`);
+      averageLabel.setAttribute("aria-hidden", "true");
+      monthChart.append(averageLabel);
+      monthChart.setAttribute("aria-label", `${monthName.textContent}: ${total.toLocaleString()} scrobbles, ${average.toFixed(1)} per day.`);
+    }
+    async function loadMonth(day) {
+      visibleMonth = monthStart(day);
+      updateMonthNavigation();
+      const requestId = ++monthRequestId;
+      monthChart.setAttribute("aria-busy", "true");
+      const [year, month] = visibleMonth.split("-").map(Number);
+      try {
+        const query = new URLSearchParams({year, month, timezone: zone});
+        const response = await fetch(`/this-day/api/month?${query}`);
+        if (!response.ok) {
+          const detail = (await response.json()).detail || "Could not load monthly scrobbles.";
+          throw new Error(detail);
+        }
+        const data = await response.json();
+        if (requestId === monthRequestId) renderMonth(data);
+      } catch (error) {
+        if (requestId === monthRequestId) {
+          monthChart.replaceChildren(element("p", "detail-empty", error.message || "Could not load monthly scrobbles."));
+          monthStats.replaceChildren();
+        }
+      } finally {
+        if (requestId === monthRequestId) monthChart.setAttribute("aria-busy", "false");
+      }
+    }
+    document.querySelector("#month-previous").addEventListener("click", () => loadMonth(shiftMonth(visibleMonth, -1)));
+    document.querySelector("#month-next").addEventListener("click", () => loadMonth(shiftMonth(visibleMonth, 1)));
+    document.querySelector("#month-current").addEventListener("click", () => loadMonth(monthStart(localToday())));
     function updateDateNavigation() {
       const today = localToday();
       input.max = today;
@@ -345,17 +526,18 @@
       const parts = [];
       for (const item of items) {
         const label = comparisonLabel(item, selected);
+        const year = item.date.slice(0, 4);
         const column = element("div", "chart-column");
         column.append(element("span", "chart-value", item.scrobbles.toLocaleString()));
         const track = element("div", "chart-track");
         const bar = element("div", "chart-bar");
         bar.style.setProperty("--height", `${item.scrobbles ? Math.max(3, item.scrobbles / max * 100) : 0}%`);
-        bar.title = `${label}: ${item.scrobbles.toLocaleString()} scrobbles`;
+        bar.title = `${label} (${year}): ${item.scrobbles.toLocaleString()} scrobbles`;
         track.append(bar);
         column.append(track, element("span", "chart-label", label));
-        column.append(element("span", "chart-date", new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, {month: "short", day: "numeric"})));
+        column.append(element("span", "chart-date", year));
         chart.append(column);
-        parts.push(`${label}: ${item.scrobbles} scrobbles`);
+        parts.push(`${label} (${year}): ${item.scrobbles} scrobbles`);
       }
       chart.setAttribute("aria-label", `Scrobble count comparison. ${parts.join("; ")}.`);
       document.querySelector("#chart-caption").textContent =
@@ -608,6 +790,7 @@
     function loadDay() {
       const selected = input.value > localToday() ? localToday() : input.value;
       input.value = selected;
+      loadMonth(selected);
       const selectedLabel = new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric"});
       document.querySelector("#selected-label").textContent =
         selected === localToday() ? `Today · ${selectedLabel}` : `Looking back from ${selectedLabel}`;
@@ -675,6 +858,7 @@
       openDetailDate = null;
       detailRequestState.id += 1;
     });
+    loadProxyIdentity();
     loadDay();
   </script>
 </body>

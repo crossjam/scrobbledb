@@ -55,10 +55,12 @@ Options:
   uv run scrobbledb serve --database ~/data/scrobbledb.db --port 8080
   ```
 
-The server prints where it is listening, and where the MCP endpoint is when it is available:
+The server root redirects to the **This Day in Scrobbles** page. The read-only
+Datasette database browser remains available at `/<database-name>/`. The server
+prints where it is listening, and where the MCP endpoint is when it is available:
 
 ```text
-Serving scrobbledb at http://127.0.0.1:8001/
+Serving scrobbledb at http://127.0.0.1:8001/ (opens This Day in Scrobbles)
 This Day in Scrobbles at http://127.0.0.1:8001/this-day/
 MCP endpoint at http://127.0.0.1:8001/-/mcp
 Press Ctrl+C to stop.

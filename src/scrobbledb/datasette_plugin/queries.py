@@ -463,6 +463,12 @@ CATALOG: tuple[QueryEntry, ...] = (
         builder=domain_queries.build_daily_rollup_sql,
     ),
     QueryEntry(
+        name="daily_scrobbles",
+        title="Daily scrobbles (US Eastern, DST-aware)",
+        description="Play count per local (US Eastern) day, all time.",
+        builder=domain_queries.build_daily_scrobbles_sql,
+    ),
+    QueryEntry(
         name="listening_clock",
         title="Listening clock",
         description=(
