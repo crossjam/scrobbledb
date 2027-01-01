@@ -70,6 +70,10 @@
     .month-name { min-width: 125px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
     .month-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 13px; color: var(--muted); font-size: .8rem; }
     .month-stats strong { color: var(--ink); font-size: .96rem; margin-right: 4px; }
+    .year-summary { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .year-label { margin-bottom: 9px; color: var(--muted); font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .year-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: .8rem; }
+    .year-stats strong { color: var(--ink); font-size: .96rem; margin-right: 4px; }
     .month-chart-wrap { overflow-x: auto; padding-bottom: 4px; }
     .month-chart { position: relative; display: grid; grid-template-columns: repeat(var(--day-count), minmax(16px, 1fr)); gap: 5px; min-width: 690px; height: 205px; padding: 12px 0 22px; border-bottom: 1px solid #494b55; }
     .month-average { position: absolute; z-index: 1; right: 0; left: 0; bottom: calc(22px + var(--average-height)); border-top: 1px dashed #ff986c99; pointer-events: none; }
@@ -244,6 +248,10 @@
       <div class="month-chart-wrap">
         <div class="month-chart" id="month-chart" role="group" aria-label="Daily scrobbles for selected month" aria-busy="true"></div>
       </div>
+      <div class="year-summary" aria-live="polite">
+        <div class="year-label" id="year-label"></div>
+        <div class="year-stats" id="year-stats"></div>
+      </div>
       <div class="month-caption" id="month-caption">Counts from this local scrobbledb library · browser timezone: <span id="month-timezone"></span></div>
     </section>
     <section class="cards" id="cards" aria-live="polite" aria-busy="true"></section>
@@ -273,6 +281,8 @@
     const monthChart = document.querySelector("#month-chart");
     const monthStats = document.querySelector("#month-stats");
     const monthName = document.querySelector("#month-name");
+    const yearLabel = document.querySelector("#year-label");
+    const yearStats = document.querySelector("#year-stats");
     const message = document.querySelector("#message");
     const details = document.querySelector("#day-details");
     const detailBody = document.querySelector("#detail-body");
@@ -434,6 +444,48 @@
         item.append(element("strong", "", value), document.createTextNode(` ${label}`));
         monthStats.append(item);
       }
+      const calendarYear = 2000 + year % 400;
+      const yearDaysElapsed = Array.from({length: month - 1}, (_, index) =>
+        new Date(Date.UTC(calendarYear, index + 1, 0)).getUTCDate()
+      ).reduce((sum, days) => sum + days, lastVisibleDay);
+      const visibleYearCounts = data.year_days.slice(0, yearDaysElapsed);
+      const yearTotal = visibleYearCounts.reduce((sum, count) => sum + count, 0);
+      const yearAverage = yearDaysElapsed ? yearTotal / yearDaysElapsed : 0;
+      const monthlyTotals = [];
+      let yearOffset = 0;
+      for (let monthNumber = 1; monthNumber <= month; monthNumber++) {
+        const daysInYearMonth = new Date(Date.UTC(calendarYear, monthNumber, 0)).getUTCDate();
+        const monthCounts = visibleYearCounts.slice(yearOffset, yearOffset + daysInYearMonth);
+        if (!monthCounts.length) break;
+        monthlyTotals.push({
+          month: monthNumber,
+          total: monthCounts.reduce((sum, count) => sum + count, 0),
+        });
+        yearOffset += monthCounts.length;
+      }
+      const bestMonth = monthlyTotals.reduce(
+        (best, item) => item.total > (best?.total ?? 0) ? item : best,
+        null,
+      );
+      const yearPeak = Math.max(...visibleYearCounts, 0);
+      const yearPeakIndex = yearPeak ? visibleYearCounts.indexOf(yearPeak) : -1;
+      const peakDate = new Date(`${String(year).padStart(4, "0")}-01-01T12:00:00Z`);
+      if (yearPeakIndex >= 0) peakDate.setUTCDate(yearPeakIndex + 1);
+      const throughDate = new Date(`${visibleMonth.slice(0, 7)}-${String(lastVisibleDay).padStart(2, "0")}T12:00:00Z`);
+      yearLabel.textContent = `${year} · YEAR THROUGH ${throughDate.toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric", timeZone: "UTC"})}`;
+      yearStats.replaceChildren();
+      const yearItems = [
+        [yearTotal.toLocaleString(), "plays"],
+        [yearAverage.toFixed(1), "per day"],
+        [bestMonth ? `${new Date(Date.UTC(calendarYear, bestMonth.month - 1, 1)).toLocaleDateString(undefined, {month: "short", timeZone: "UTC"})} (${bestMonth.total.toLocaleString()})` : "—", "best month"],
+        [yearPeak ? `${yearPeak.toLocaleString()} on ${peakDate.toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"})}` : "—", "peak day"],
+        [`${visibleYearCounts.filter((count) => count > 0).length} / ${yearDaysElapsed}`, "days played"],
+      ];
+      for (const [value, label] of yearItems) {
+        const item = element("span");
+        item.append(element("strong", "", value), document.createTextNode(` ${label}`));
+        yearStats.append(item);
+      }
       monthChart.replaceChildren();
       monthChart.style.setProperty("--day-count", daysInMonth);
       monthChart.style.setProperty("--average-height", `${average / max * 145}px`);
@@ -487,6 +539,8 @@
         if (requestId === monthRequestId) {
           monthChart.replaceChildren(element("p", "detail-empty", error.message || "Could not load monthly scrobbles."));
           monthStats.replaceChildren();
+          yearLabel.textContent = "";
+          yearStats.replaceChildren();
         }
       } finally {
         if (requestId === monthRequestId) monthChart.setAttribute("aria-busy", "false");
