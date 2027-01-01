@@ -14,9 +14,10 @@ The selected date defaults to today in the browser's timezone, and that day's de
 The page also includes a month-at-a-glance activity chart from the same local
 database. Use its month controls to browse daily totals; choose any day through
 today to make it the selected date. Monthly totals, average plays per elapsed
-day, peak day, and days played are shown in the browser's timezone. The current
-month is counted through today, while earlier months use the full calendar
-month.
+day, peak day, and days played are shown in the browser's timezone. A year
+summary shows totals, average plays per day, best month, and peak day through
+the displayed month. The current month is counted through today, while earlier
+months use the full calendar month.
 
 Choose **Explore scrobbles** on any comparison card to see that date's plays in chronological order. The detail view groups them into listening sessions; change the inactivity gap to split or combine sessions. Long scrobble lists paginate inline, with at most 20 plays per page in each session.
 
