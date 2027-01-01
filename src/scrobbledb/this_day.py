@@ -72,25 +72,24 @@ def _as_utc(value: str) -> dt.datetime:
     return timestamp.astimezone(UTC)
 
 
-def _monthly_counts(
+def _period_counts(
     conn: sqlite3.Connection,
-    year: int,
-    month: int,
+    first_day: dt.date,
+    following_period: dt.date,
     zone: ZoneInfo,
     *,
     time_limit_ms: int | None = None,
 ) -> list[int]:
-    """Count local-calendar-day scrobbles for a month in one indexed query."""
-    first_day, following_month = _month_bounds(year, month, zone)
+    """Count local-calendar-day scrobbles for a period in one indexed query."""
     start_utc = dt.datetime.fromisoformat(_utc_bounds(first_day, zone)[0])
-    end_utc = dt.datetime.fromisoformat(_utc_bounds(following_month, zone)[0])
+    end_utc = dt.datetime.fromisoformat(_utc_bounds(following_period, zone)[0])
     candidate_since = (start_utc - LOOKUP_PADDING).isoformat(timespec="seconds")
     if end_utc > MAX_UTC - LOOKUP_PADDING:
         candidate_until = MAX_UTC.isoformat(timespec="seconds")
     else:
         candidate_until = (end_utc + LOOKUP_PADDING).isoformat(timespec="seconds")
 
-    counts = [0] * (following_month - first_day).days
+    counts = [0] * (following_period - first_day).days
     rows = _fetchall(
         conn,
         "SELECT timestamp FROM plays WHERE timestamp >= ? AND timestamp < ?",
@@ -714,15 +713,24 @@ def create_app(database: str | Path, *, datasette_database=None):
                         detail="Database is not initialized; missing tables: "
                         + ", ".join(sorted(missing)),
                     )
-                return _monthly_counts(
+                first_day, following_month = _month_bounds(year, month_number, zone)
+                monthly_counts = _period_counts(
                     conn,
-                    year,
-                    month_number,
+                    first_day,
+                    following_month,
                     zone,
                     time_limit_ms=query_time_limit_ms,
                 )
+                yearly_counts = _period_counts(
+                    conn,
+                    dt.date(year, 1, 1),
+                    dt.date(year + 1, 1, 1),
+                    zone,
+                    time_limit_ms=query_time_limit_ms,
+                )
+                return monthly_counts, yearly_counts
 
-            counts = await read_database(summarize_month)
+            counts, year_counts = await read_database(summarize_month)
         except InvalidScrobbleTimestamp as error:
             raise HTTPException(
                 status_code=503,
@@ -739,6 +747,7 @@ def create_app(database: str | Path, *, datasette_database=None):
             "days": counts,
             "total": sum(counts),
             "days_played": sum(count > 0 for count in counts),
+            "year_days": year_counts,
         }
 
     @app.get("/api/day")

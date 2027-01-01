@@ -131,6 +131,25 @@ def test_month_api_counts_local_days_across_dst_and_month_boundaries(populated_d
     ]
     assert data["total"] == 4
     assert data["days_played"] == 4
+    assert len(data["year_days"]) == 365
+    assert sum(data["year_days"]) == 7
+    assert [index for index, count in enumerate(data["year_days"]) if count] == [
+        58,
+        59,
+        67,
+        68,
+        89,
+        90,
+    ]
+    assert data["year_days"][58] == 2
+
+    leap_year = TestClient(create_app(populated_db)).get(
+        "/api/month",
+        params={"year": 2024, "month": 3, "timezone": "UTC"},
+    )
+    assert leap_year.status_code == 200
+    assert len(leap_year.json()["year_days"]) == 366
+    assert sum(leap_year.json()["year_days"]) == 6
 
 
 def test_month_api_rejects_invalid_month_timezone_and_malformed_timestamp(
@@ -1014,6 +1033,8 @@ def test_spa_is_served_from_fastapi(comparison_db):
         not in response.text
     )
     assert 'id="summary-chart"' in response.text
+    assert 'id="year-label"' in response.text
+    assert 'id="year-stats"' in response.text
     assert "/this-day/api/this-day?" in response.text
     assert "/this-day/api/day?" in response.text
     assert 'id="session-gap"' in response.text
